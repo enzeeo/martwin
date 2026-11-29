@@ -9,7 +9,7 @@ import numpy as np
 from .continents import CONTINENTS
 from .display_catalog import metadata
 from .plan import NUMERIC_TYPES
-from .scoring import MethodDReference, fit_reference, score_candidates
+from .scoring import ACCESSIBILITY_CURVES_M, MethodDReference, fit_reference, score_candidates
 from .terrain_features import REVIEWED_COMPARISONS
 
 
@@ -139,6 +139,38 @@ class TerrainBackend:
         return bool(provenance.get("source") and provenance.get("policy")
                     and (self.directory / "earth_continent.npy").is_file())
 
+    @cached_property
+    def _accessibility_data(self):
+        try:
+            path = self.directory / "accessibility" / "manifest.json"
+            manifest = json.loads(path.read_text(encoding="utf-8"))
+            if (not isinstance(manifest, dict) or manifest.get("version") != 1
+                    or manifest.get("grid_revision") != self.manifest["starman_revision"]
+                    or manifest.get("resources") != list(ACCESSIBILITY_CURVES_M)):
+                return None
+            scope = manifest.get("scope")
+            if scope not in ("utah", "global"):
+                return None
+            shape = (len(self.earth_ids), len(ACCESSIBILITY_CURVES_M))
+            distances = self._load("accessibility/distances")
+            if distances.shape != shape or distances.dtype != np.float32:
+                return None
+            coverage, edge_flags = None, None
+            if scope == "utah":
+                coverage = self._load("accessibility/coverage")
+                edge_flags = self._load("accessibility/edge_flags")
+                if (coverage.shape != shape[:1] or coverage.dtype != np.bool_
+                        or edge_flags.shape != shape or edge_flags.dtype != np.bool_):
+                    return None
+        except (OSError, ValueError, KeyError):
+            return None
+        return scope, distances, coverage, edge_flags
+
+    @property
+    def accessibility_scope(self):
+        data = self._accessibility_data
+        return data[0] if data is not None else None
+
     def _earth_coordinates(self, ids):
         edges, counts = self.earth_grid
         band, col = np.fromiter(
@@ -259,14 +291,37 @@ class TerrainBackend:
         continents = plan.selected_continents
         candidate_mask = self._filter_mask(rules, continents) if rules or continents is not None else None
 
-        selected_rows = []
+        accessibility = None
+        if plan.accessibility is not None and plan.accessibility.weight > 0:
+            data = self._accessibility_data
+            if data is None:
+                raise RuntimeError("Accessibility data is unavailable for the prepared Earth grid.")
+            _, distances, coverage, edge_flags = data
+            resource_columns = {name: index for index, name in enumerate(ACCESSIBILITY_CURVES_M)
+                                if name in plan.accessibility.resources}
+            accessibility = (plan.accessibility.weight,
+                             {name: distances[:, index] for name, index in resource_columns.items()}, coverage)
 
         def select_ranks(candidate_ids, ranked_rows):
-            ranks = self._separated_ranks(
+            return self._separated_ranks(
                 candidate_ids, ranked_rows, plan.result_count, plan.min_separation_km
             )
-            selected_rows.extend(ranked_rows[list(ranks)])
-            return ranks
+
+        def annotate_rows(entries, rows):
+            latitudes, longitudes = self._earth_coordinates(ids[rows])
+            for entry, latitude, longitude in zip(entries, latitudes, longitudes):
+                entry["latitude"] = float(latitude)
+                entry["longitude"] = float(longitude)
+            if "elev_mean" in self.filter_headers:
+                for entry, elevation in zip(entries, self._filter_values("elev_mean")[rows]):
+                    if np.isfinite(elevation):
+                        entry["elevation_m"] = float(elevation)
+            for entry, context in zip(entries, self.native_context("earth", rows)):
+                entry["context"] = context
+            if accessibility is not None and edge_flags is not None:
+                for entry, row in zip(entries, rows):
+                    entry["resource_edge_flags"] = {name: bool(edge_flags[row, index])
+                                                    for name, index in resource_columns.items()}
 
         result = score_candidates(
             ids,
@@ -276,18 +331,10 @@ class TerrainBackend:
             weights=weights,
             select_ranks=select_ranks,
             candidate_mask=candidate_mask,
+            accessibility=accessibility,
+            annotate_rows=annotate_rows,
         )
-        latitudes, longitudes = self._earth_coordinates(ids[selected_rows])
-        for entry, latitude, longitude in zip(result["ranked"], latitudes, longitudes):
-            entry["latitude"] = float(latitude)
-            entry["longitude"] = float(longitude)
-        if "elev_mean" in self.filter_headers:
-            for entry, elevation in zip(result["ranked"], self._filter_values("elev_mean")[selected_rows]):
-                if np.isfinite(elevation):
-                    entry["elevation_m"] = float(elevation)
         result["mars_context"] = self.native_context("mars", [target_row])[0]
-        for entry, context in zip(result["ranked"], self.native_context("earth", selected_rows)):
-            entry["context"] = context
         result["context_metadata"] = self.manifest.get("field_metadata", {})
         result["mars_region_id"] = mars_region_id
         result["mars_location"] = {

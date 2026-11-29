@@ -1,0 +1,210 @@
+{
+  "sources": {
+    "osm": {
+      "file": "utah-261124.osm.pbf",
+      "sha256": "529a64f575688b4aaff2b68d96faaaf882d041710ee928513f00755c8140e096",
+      "url": "https://download.geofabrik.de/north-america/us/utah/index.html",
+      "license": "ODbL-1.0",
+      "attribution": "\u00a9 OpenStreetMap contributors (ODbL 1.0) \u00b7 Geofabrik Utah extract \u00b7 U.S. Census Bureau boundary"
+    },
+    "grid": {
+      "file": "latband5km-v1.parquet",
+      "sha256": "ebd1286dba47ee1e8e235d8cd39a2a0c274575b2ba1dd356b9f62ff69b286ce8",
+      "repo": "enzeeoai/starman",
+      "revision": "228b3b804868b8a660366c1d04ea61d9c85aa07d",
+      "path": "grid/planet=earth/latband5km-v1.parquet"
+    },
+    "state_boundary": {
+      "file": "census-utah.geojson",
+      "sha256": "bf9b69f0b3e09653e29d44cd40a37375247e7d4797b39ce67698a3afc6a8b705",
+      "url": "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/State_County/MapServer/0",
+      "selector": "STATE='49'"
+    },
+    "extract_boundary": {
+      "file": "geofabrik-utah.geojson",
+      "sha256": "49c5d174f1e2e0b4c28837ea0164722e8158e2f1102d792a8bc400504131770e",
+      "url": "https://download.geofabrik.de/north-america/us/utah/utah.geojson"
+    }
+  },
+  "measurement": "Projected straight-line distance from each Utah cell center to the nearest mapped feature, EPSG:32612, meters.",
+  "scope": "Starman Earth grid cells whose centers are in Utah. Martwin scoring eligibility is unverified.",
+  "edge_flag": "1 when the measured distance reaches or exceeds the nearest extract boundary. An unmapped feature beyond the extract could be closer.",
+  "outside_coverage": "Rows outside the extract carry null distances, references, and flags.",
+  "road_classes": [
+    "living_street",
+    "motorway",
+    "motorway_link",
+    "primary",
+    "primary_link",
+    "residential",
+    "secondary",
+    "secondary_link",
+    "service",
+    "tertiary",
+    "tertiary_link",
+    "trunk",
+    "trunk_link",
+    "unclassified"
+  ],
+  "road_policy": "Explicit restrictive or conditional motor access and driveways, parking aisles, and drive-throughs are excluded. Missing access and surface tags are unknown.",
+  "grocery_policy": "shop=supermarket or shop=grocery; convenience-only stores are excluded.",
+  "power_policy": "power=substation with substation=distribution. Service availability at a site requires confirmation.",
+  "cell_count": 8806,
+  "covered_count": 8806,
+  "features": {
+    "road": {
+      "mapped_count": 231157,
+      "median_m": 1689.95,
+      "edge_flag_count": 131
+    },
+    "fuel": {
+      "mapped_count": 1308,
+      "median_m": 20704.4,
+      "edge_flag_count": 2111
+    },
+    "grocery": {
+      "mapped_count": 405,
+      "median_m": 36164.31,
+      "edge_flag_count": 3101
+    },
+    "power": {
+      "mapped_count": 196,
+      "median_m": 40750.45,
+      "edge_flag_count": 3130
+    }
+  },
+  "map_checks": [
+    {
+      "site": "Salt Lake City",
+      "region_id": "E_2903_01150",
+      "latitude": 40.7675454960495,
+      "longitude": -111.867083401875,
+      "extract_edge_m": 73898.5,
+      "nearest": {
+        "road": {
+          "meters": 28.86,
+          "osm_ref": "way/1181748999",
+          "name": null,
+          "edge_flag": false
+        },
+        "fuel": {
+          "meters": 167.3,
+          "osm_ref": "way/455580055",
+          "name": "Tesoro",
+          "edge_flag": false
+        },
+        "grocery": {
+          "meters": 578.53,
+          "osm_ref": "node/9776995101",
+          "name": "Sprouts Farmers Market",
+          "edge_flag": false
+        },
+        "power": {
+          "meters": 1841.6,
+          "osm_ref": "way/453082095",
+          "name": null,
+          "edge_flag": false
+        }
+      }
+    },
+    {
+      "site": "Moab",
+      "region_id": "E_2854_01227",
+      "latitude": 38.5610170564239,
+      "longitude": -109.577689243028,
+      "extract_edge_m": 45495.68,
+      "nearest": {
+        "road": {
+          "meters": 352.93,
+          "osm_ref": "way/10136759",
+          "name": "Kane Creek Boulevard",
+          "edge_flag": false
+        },
+        "fuel": {
+          "meters": 2469.19,
+          "osm_ref": "way/304653452",
+          "name": "Texaco",
+          "edge_flag": false
+        },
+        "grocery": {
+          "meters": 2480.71,
+          "osm_ref": "node/916955231",
+          "name": "Village Market",
+          "edge_flag": false
+        },
+        "power": {
+          "meters": 5800.47,
+          "osm_ref": "way/125553597",
+          "name": "Moab Substation",
+          "edge_flag": false
+        }
+      }
+    },
+    {
+      "site": "West Desert",
+      "region_id": "E_2876_01143",
+      "latitude": 39.5518072660775,
+      "longitude": -113.474466709761,
+      "extract_edge_m": 49386.24,
+      "nearest": {
+        "road": {
+          "meters": 2081.91,
+          "osm_ref": "way/10111868",
+          "name": null,
+          "edge_flag": false
+        },
+        "fuel": {
+          "meters": 74026.16,
+          "osm_ref": "way/964096133",
+          "name": "Phillips 66",
+          "edge_flag": true
+        },
+        "grocery": {
+          "meters": 119070.71,
+          "osm_ref": "way/224656291",
+          "name": "Fillmore Market",
+          "edge_flag": true
+        },
+        "power": {
+          "meters": 134281.88,
+          "osm_ref": "way/1051700725",
+          "name": null,
+          "edge_flag": true
+        }
+      }
+    },
+    {
+      "site": "Wendover border",
+      "region_id": "E_2902_01114",
+      "latitude": 40.7225227250062,
+      "longitude": -114.04241328292,
+      "extract_edge_m": 364.44,
+      "nearest": {
+        "road": {
+          "meters": 97.92,
+          "osm_ref": "way/1232213422",
+          "name": null,
+          "edge_flag": false
+        },
+        "fuel": {
+          "meters": 1470.02,
+          "osm_ref": "way/540304447",
+          "name": "Shell",
+          "edge_flag": true
+        },
+        "grocery": {
+          "meters": 134732.02,
+          "osm_ref": "node/11177895759",
+          "name": "Soelberg's Market",
+          "edge_flag": true
+        },
+        "power": {
+          "meters": 67960.69,
+          "osm_ref": "way/174019121",
+          "name": null,
+          "edge_flag": true
+        }
+      }
+    }
+  ]
+}

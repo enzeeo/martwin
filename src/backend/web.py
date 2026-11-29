@@ -167,11 +167,15 @@ def catalog(
         continent_available = getattr(backend, "continent_filter_available", False)
     except (RuntimeError, OSError):
         continent_available = False
+    accessibility_scope = getattr(backend, "accessibility_scope", None)
+    if accessibility_scope not in ("utah", "global"):
+        accessibility_scope = None
     filter_headers, filter_choices = prepared_filters(backend)
     target = (SelectionRequest(latitude=latitude, longitude=longitude, objective="Catalog")
               if latitude is not None and longitude is not None else None)
     return catalog_menu(filter_headers, score_headers=prepared_comparison_headers(target),
-                        filter_choices=filter_choices, continent_filter_available=continent_available)
+                        filter_choices=filter_choices, continent_filter_available=continent_available,
+                        accessibility_scope=accessibility_scope)
 
 
 @app.post("/api/score")

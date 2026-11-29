@@ -16,3 +16,23 @@
 - LOCAL ONLY: compact monospace feature rows, fine SVG curves from research question through every family into Choose representations, moving square markers, pause/resume and reduced motion. Inspired by the user-supplied Sequoia pokerbot animation reference. Full descriptions expand in-place; recorded traces remain static. No dependencies added.
 - Changed only diagram rendering in selection.js, scoped terminal trace styles in observatory.css, and liveStages group semantics in index.html; preserved concurrent page-flow/point-details work.
 - Verified /tmp/martwin-flow-check.cjs in Chrome with seven-family fixture stream: connector endpoints, marker movement/pause, expanded descriptions, resize/mobile overflow, reduced motion, completed trace and error stop; zero page errors. Screenshots: /tmp/martwin-ascii-flow.png and /tmp/martwin-ascii-mobile.png. Existing general frontend suite has stale map-hidden expectations from concurrent page-flow changes. No live provider calls, commit or push.
+
+## Utah logistics proximity — 2026-11-27
+- Local on `testing`: `tools/prepare_utah_logistics.py` generated `artifacts/utah-logistics/` from the 2026-11-24 Geofabrik Utah extract, Census and extract boundaries, and the pinned Starman Earth grid. `manifest.json` records hashes and source references.
+- Verified 8,806 unique grid cells, complete distances within the extract, and 16 indexed distances against a brute-force search at four mapped sites. Extract-edge flags by column: road 131, fuel 2,111, grocery 3,101, substation 3,130. Adjacent-state coverage is the next input for refining flagged values.
+
+## Remote logistics benchmark — 2026-11-27
+- `tools/benchmark_remote_logistics.py` ran on HF CPU Upgrade job `6b098cd06c5d61fff1892f4c`. Explicit Parquet row-group reads completed five windows in 334.88 seconds and 2,921 MiB peak RSS. Verified 3,970 rows, 15,880 finite distances, 16 brute-force checks, and 22 heartbeats. Parquet scratch outputs totaled 146,381 bytes.
+- The Netherlands road read took 142.79 seconds for 63 row groups. A full run should reuse overlapping source groups, bound searches or flag uncertified distances, and checkpoint completed shards. Keep 15-second heartbeats plus actual group, tile, and upload progress. No global run or dataset publication.
+
+## Global Earth logistics — 2026-11-27
+- `tools/run_global_logistics.py` and `tools/launch_global_logistics.py` built 2,592 five-degree shards for all 20,403,725 canonical Starman Earth `region_id` values. The saved Parquet files total 254,981,949 bytes. Outputs and `manifest.json` are staged under `hf://buckets/enzeeoai/jobs-artifacts/global-logistics-v0.1/`. The local manifest and resumable job ledger are in `artifacts/utah-logistics/`.
+- Finite distances: roads 5,567,120, fuel 6,183,414, groceries 5,765,109, and distribution substations 3,631,724. Verified all remote shard sizes and receipts, independent canonical counts for every tile, exact region IDs, SHA-256, and distance ranges for 12 sample tiles, plus remote manifest readback.
+- Three 15-minute partitions were split and resumed from saved shards. The final ledger records 111 completed and three timed-out jobs across 15,450 seconds of HF worker runtime. The app scorer has yet to consume these shards.
+
+## Finding Accessibility — 2026-11-27
+- Local on `testing`. Added optional Earth Accessibility controls and scoring, ranked score details, and a Pareto comparison. Verified unchanged 0% responses against the prior scorer and ran 52 backend tests and three logistics preparation tests.
+- Focused Chrome checks passed for the review, result detail, tradeoff, map hover and click, keyboard controls, and mobile layout. The test uses fixture API responses and blocks external map tiles.
+- The Utah API pilot scored 8,806 rows against three Mars targets with a sampled reference and two real terrain features. A 10% weight changed every top result. Baseline top-10 overlap ranged from 0 to 5. Results are in `data/scoring/accessibility-validation/utah-sensitivity.json`.
+- `tools/prepare_logistics.py` aligned all 2,592 verified shards to 20,403,725 canonical IDs in 21.25 seconds with 1.38 GiB peak RSS. The median worldwide scorer times were 2.63 seconds at 0% and 6.68 seconds at 20% with synthetic terrain and measured logistics. Sidecars, source inputs, and timings are in the ignored `data/scoring/accessibility-validation/` directory.
+- The configured production terrain and reference bundle was unavailable. Re-run sidecar preparation for that bundle’s Earth ordering before deployment. See `HANDOFF.md` and `docs/resource-accessibility-scoring.md`.

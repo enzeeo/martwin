@@ -57,3 +57,46 @@ class MethodDTests(unittest.TestCase):
         reference = fit_reference({"x": [0, 1, 2]}, groups, reference_id="fixture:3")
         with self.assertRaisesRegex(ValueError, "Mars target"):
             score_candidates(["A"], {"x": [1]}, {}, reference=reference, weights={"slope": 1})
+
+    def test_accessibility_curves_equal_shares_and_nulls(self):
+        reference = fit_reference({"x": [-1, 1]}, {"slope": {"x": 1}}, reference_id="fixture")
+        resources = {
+            "road_m": np.array([1_000, 2_000, 12_000, 22_000, 23_000, np.nan]),
+            "fuel_m": np.array([4_000, 5_000, 25_000, 45_000, 46_000, 5_000]),
+        }
+        result = score_candidates(list("ABCDEF"), {"x": [1] * 6}, {"x": 0}, reference=reference,
+                                  weights={"slope": 1}, accessibility=(0.2, resources, None))
+        rows = {row["region_id"]: row for row in result["ranked"]}
+        self.assertEqual([rows[key]["accessibility_score"] for key in "ABCDEF"], [100, 100, 50, 0, 0, 50])
+        self.assertEqual(rows["F"]["resource_distances_m"], {"road_m": None, "fuel_m": 5_000})
+        self.assertEqual(rows["F"]["similarity_score"], 50)
+        self.assertEqual(rows["A"]["final_score"], 60)
+        self.assertEqual(rows["F"]["final_score"], 50)
+        self.assertEqual(result["tradeoffs"], [])
+        json.dumps(result, allow_nan=False)
+
+    def test_pareto_groups_ties_and_uses_all_eligible_rows(self):
+        reference = fit_reference({"x": [-1, 1]}, {"slope": {"x": 1}}, reference_id="fixture")
+        ids = list("ABCDEFGHIJK")
+        earth = {"x": [0, 0, 0, 1, 2, 3, 4, 5, 8, np.nan, 0]}
+        road = np.array([18_000, 14_000, 14_000, 22_000, 10_000, 10_000, 2_000, 2_000, np.nan, 0, 0])
+
+        def score(weight, mask=(True,) * 10 + (False,), count=1):
+            return score_candidates(ids, earth, {"x": 0}, reference=reference, weights={"slope": 1},
+                                    candidate_mask=mask, top_k=count, accessibility=(weight, {"road_m": road}, None))
+
+        for weight in (0.1, 0.4):
+            result = score(weight)
+            self.assertEqual((result["n_scored"], result["n_incomplete"]), (9, 1))
+            self.assertEqual([row["region_id"] for row in result["ranked"]], ["B"])
+            self.assertEqual([row["region_id"] for row in result["tradeoffs"]], ["E", "G"])
+            self.assertEqual([(row["similarity_delta"], row["accessibility_delta"]) for row in result["tradeoffs"]],
+                             [(-75, 20), (-93.75, 60)])
+        high = score(1)
+        self.assertEqual([row["region_id"] for row in high["ranked"]], ["G"])
+        self.assertEqual([row["region_id"] for row in high["tradeoffs"]], ["B", "E"])
+        narrowed = score(0.1, mask=(False,) * 4 + (True,) * 5 + (False,) * 2, count=3)
+        e = next(row for row in narrowed["ranked"] if row["region_id"] == "E")
+        original_e = score(0.1)["tradeoffs"][0]
+        for field in ("similarity_score", "accessibility_score", "final_score"):
+            self.assertEqual(e[field], original_e[field])

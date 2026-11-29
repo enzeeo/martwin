@@ -68,6 +68,12 @@
     <div class="rv-rule"><h3>Compare</h3><span class="rv-line" aria-hidden="true"></span><span id="weightSum" class="rv-sum"></span></div>
     <ul id="comparisons" class="rv-feats"></ul>
     <div class="rv-add"><button type="button" id="toggleFamily" class="rv-add-btn" aria-expanded="false" aria-controls="familyMenu">+ add feature</button><div id="familyMenu" class="rv-pop" hidden><input id="featureSearch" type="search" placeholder="Search features" aria-label="Search features"><div id="addFamily" class="rv-options" role="group" aria-label="Features you can add"></div></div></div>
+    <section id="accessibility" class="rv-accessibility" hidden aria-labelledby="accessibilityTitle">
+      <div class="rv-rule"><h3 id="accessibilityTitle">Accessibility</h3><span class="rv-line" aria-hidden="true"></span></div>
+      <label class="rv-access-weight" for="accessibilityWeight"><span>Earth-side preference</span><input id="accessibilityWeight" type="range" min="0" max="100" value="0" aria-describedby="accessibilityHelp"><output id="accessibilityWeightText">0%</output></label>
+      <fieldset id="accessibilityResources" class="rv-access-resources"><legend>Mapped resources</legend><label><input type="checkbox" value="road_m" checked> roads</label><label><input type="checkbox" value="fuel_m" checked> fuel</label><label><input type="checkbox" value="grocery_m" checked> groceries</label><label><input type="checkbox" value="power_m" checked> power</label></fieldset>
+      <p id="accessibilityHelp" class="rv-access-help">Straight-line distance to mapped resources. Resources share this weight equally.</p>
+    </section>
     <div class="rv-rule"><h3>Where</h3><span class="rv-line" aria-hidden="true"></span><span class="rv-sum">match all</span></div>
     <ul id="filters" class="rv-feats"></ul>
     <div class="rv-add"><button type="button" id="toggleFilter" class="rv-add-btn" aria-expanded="false" aria-controls="filterMenu">+ add filter</button><div id="filterMenu" class="rv-pop" hidden><input id="filterSearch" type="search" placeholder="Search filters" aria-label="Search filters"><div id="addFilter" class="rv-options" role="group" aria-label="Filters you can add"></div></div></div>
@@ -94,7 +100,7 @@
     <div class="rs-attr rs-out" id="rsAttr">Esri · Natural Earth</div>
     <div class="rs-split" id="rsSplit" hidden>
       <div class="rs-pane" id="rsPaneMars"><div class="rs-gl" id="rsMapMars" aria-label="Mars 3D view"></div><div class="rs-label rs-out"><div class="k">mars · target</div><div class="n" id="rsNameMars"></div></div><div class="rs-load" id="rsLoadMars">loading</div><div class="rs-pattr rs-out">NASA HiRISE · CTX · MOLA</div></div>
-      <div class="rs-pane" id="rsPaneEarth"><div class="rs-gl" id="rsMapEarth" aria-label="Earth 3D view"></div><div class="rs-label rs-out"><div class="k" id="rsKEarth"></div><div class="n" id="rsNameEarth"></div></div><div class="rs-load" id="rsLoadEarth">loading</div><div class="rs-pattr rs-out">Esri · Maxar · AWS Terrain</div></div>
+      <div class="rs-pane" id="rsPaneEarth"><div class="rs-gl" id="rsMapEarth" aria-label="Earth 3D view"></div><div class="rs-label rs-out"><div class="k" id="rsKEarth"></div><div class="n" id="rsNameEarth"></div><div class="d" id="rsDetailEarth"></div></div><div class="rs-load" id="rsLoadEarth">loading</div><div class="rs-pattr rs-out">Esri · Maxar · AWS Terrain</div></div>
       <div class="rs-scale" id="rsScale"></div>
     </div>
   </div>
@@ -103,6 +109,7 @@
     <p id="listDescription" class="sr-only"></p>
     <p id="resultCount" class="sr-only" role="status"></p>
     <ol id="locations" class="rs-rows"></ol>
+    <details id="tradeoffs" class="rs-tradeoffs" hidden><summary>Compare tradeoffs</summary><p class="rs-tradeoff-note">Alternatives trade similarity against accessibility. Select one to compare it with the Mars target.</p><ol id="tradeoffLocations" class="rs-rows"></ol></details>
   </div>
   <p id="mapStatus" class="sr-only"></p>
 </section>
@@ -140,7 +147,7 @@ function fitAsciiEarth(rows=locations){window.Results?.fit(rows);}
 function cancelRun(){}
 $('cancel').onclick=()=>cancelRun();
 for(let id of ['latitude','longitude','objective'])$(id).oninput=()=>setStatus('Inputs changed. Submit to select features.');
-function clearResults(){mode='empty';recorded=null;locations=[];selectedId=null;renderLocations();setPlanet('earth');}
+function clearResults(){mode='empty';recorded=null;locations=[];selectedId=null;window.Results?.setTradeoffs([]);renderLocations();setPlanet('earth');}
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;let moving=false,spaceFrame=null,sceneTime=0,lastFrame=0,mouse={x:0,y:0,hover:false};
 $('cover').onpointermove=e=>{let r=$('cover').getBoundingClientRect();mouse={x:(e.clientX-r.left)/r.width-.5,y:(e.clientY-r.top)/r.height-.5,hover:true};if(!moving)drawSpace();};$('cover').onpointerleave=()=>{mouse={x:0,y:0,hover:false};if(!moving)drawSpace();};
 function drawSpace(){let el=$('space'),r=$('cover').getBoundingClientRect(),w=r.width||1200,h=r.height||640,dpr=Math.min(devicePixelRatio||1,2);el.width=w*dpr;el.height=h*dpr;let c=el.getContext('2d');c.scale(dpr,dpr);c.font='10px ui-monospace,monospace';let cw=9,ch=13,cx=w*.82+mouse.x*28,cy=h*.25+mouse.y*14,radius=Math.min(150,w*.17),pools=['.:;i','rcx+=','aeou{}','08#%@'];for(let j=0;j<h/ch;j++)for(let i=0;i<w/cw;i++){let x=i*cw,y=j*ch,dx=(x-cx)/radius,dy=(y-cy)/radius,rr=dx*dx+dy*dy,hash=(i*73856093^j*19349663)>>>0;if(rr<1){let z=Math.sqrt(1-rr),heat=Math.max(0,-.5*dx-.4*dy+.7*z)*(.8+.2*Math.sin(dy*17+dx*4+sceneTime*.12));if(heat<.08)continue;let pool=pools[Math.min(3,Math.floor(heat*4))];c.fillStyle=`hsla(${dx>.1?25:72},${dx>.1?35:12}%,${20+heat*48}%,.6)`;c.shadowColor=c.fillStyle;c.shadowBlur=heat>.7?6:0;c.fillText(rr>.94?'_':pool[hash%pool.length],x,y);}else if(hash%241===0){let speed=.8+(hash%5)*.25,px=(x+sceneTime*speed*2+mouse.x*12)%(w+10),py=(y+sceneTime*speed*.3+mouse.y*7)%(h+10);c.fillStyle='#aaa995';c.shadowBlur=hash%3===0?5:0;c.fillText(hash%4===0?'+':'.',px,py);}}c.shadowBlur=0;for(let k=0;k<2;k++){let phase=((sceneTime+k*5)%15)/15;if(phase>.18)continue;let p=phase/.18;for(let j=9;j>=0;j--){c.globalAlpha=(1-j/10)*.6;c.fillStyle='#e7dfc0';c.fillText(j===0?'*':'-',w*(.92-k*.18)-p*w*.3+j*8,25+k*80+p*100-j*3);}}c.globalAlpha=.65;c.fillStyle=mouse.hover?'#d4d7b8':'#899080';c.shadowColor='#d1d6ad';c.shadowBlur=mouse.hover?6:0;c.shadowBlur=0;c.globalAlpha=1;}

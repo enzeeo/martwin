@@ -58,6 +58,21 @@
     menu = await response.json();
     const available = menu.continent_filter?.available === true; $('continents').querySelectorAll('input').forEach(input => { input.disabled = !available; }); $('continentStatus').textContent = available ? '' : 'Continent masks are unavailable; continent filtering will not be applied.';
   }
+  const accessibilityResources = () => [...$('accessibilityResources').querySelectorAll('input:checked')].map(input => input.value);
+  const accessibilityWeight = () => Number($('accessibilityWeight').value) / 100;
+  function validateAccessibilityResources() {
+    const input = $('accessibilityResources').querySelector('input'), valid = accessibilityResources().length > 0;
+    input.setCustomValidity(valid ? '' : 'Select at least one mapped resource.');
+    return valid;
+  }
+  function renderAccessibility() {
+    const available = menu?.accessibility?.available === true, section = $('accessibility'), weight = Number($('accessibilityWeight').value);
+    section.hidden = !available;
+    if (!available) return;
+    $('accessibilityWeightText').textContent = `${weight}%`;
+    const scope = menu.accessibility.scope === 'utah' ? 'Utah pilot. Sites outside coverage get zero Accessibility points. Edge flags mark distances near the extract boundary.' : 'Worldwide mapped coverage.';
+    $('accessibilityHelp').textContent = `Straight-line distance to mapped resources. Resources share this weight equally. ${scope}`;
+  }
   function invalidateResults() {
     $('nativeContext')?.remove();
     if (mode === 'live') { clearResults(); $('scoreResult').hidden = true; $('scoreStatus').textContent = 'Plan changed. Select Find Earth matches to update results.'; }
@@ -356,6 +371,7 @@
     if (!fgroups.length) filters.append(el('li', 'No Earth filter fields selected.', 'rv-empty'));
     fgroups.forEach((group, i) => filters.append(filterBlock(group, cgroups.length + i + 1)));
     renderFeatureOptions(); renderFilterOptions();
+    renderAccessibility();
     refreshWeights();
   }
   function menuButtons(list, items, emptyText) {
@@ -405,6 +421,8 @@
   const continents = ['Africa', 'Antarctica', 'Asia', 'Europe', 'North America', 'Oceania', 'South America'];
   for (const name of continents) { const label = el('label'); const input = document.createElement('input'); input.type = 'checkbox'; input.value = name; input.checked = true; input.onchange = () => { changed(); }; label.append(input, document.createTextNode(name)); $('continents').append(label); }
   $('resultLimit').oninput = changed; $('separation').oninput = changed;
+  $('accessibilityWeight').oninput = () => { renderAccessibility(); changed(); };
+  $('accessibilityResources').onchange = () => { validateAccessibilityResources(); changed(); };
   for (const [toggle, panel, search] of [['toggleFamily', 'familyMenu', 'featureSearch'], ['toggleFilter', 'filterMenu', 'filterSearch']]) $(toggle).onclick = () => {
     const open = $(panel).hidden; closePop();
     $(panel).hidden = !open; $(toggle).setAttribute('aria-expanded', String(open));
@@ -435,6 +453,8 @@
     if (activeFilters.some(item => item.filter_available === false || (!['has_data','missing'].includes(item.operator) && (item.value === undefined || (Array.isArray(item.value) && !item.value.length) || (typeof item.value === 'number' && !Number.isFinite(item.value)))) || (item.operator === 'between' && (!Number.isFinite(item.value_max) || item.value > item.value_max)))) { status.textContent = 'Check filter availability and numeric values.'; return; }
     const result_count = Number($('resultLimit').value), min_separation_km = Number($('separation').value);
     if (!Number.isInteger(result_count) || result_count < 1 || result_count > 100 || !Number.isFinite(min_separation_km) || min_separation_km < 0) { status.textContent = 'Choose 1–100 results and a nonnegative separation.'; return; }
+    const accessibility = menu?.accessibility?.available && accessibilityWeight() > 0 ? { weight: accessibilityWeight(), resources: accessibilityResources() } : undefined;
+    if (accessibility && !validateAccessibilityResources()) { status.textContent = 'Select at least one mapped resource for Accessibility.'; const input = $('accessibilityResources').querySelector('input'); input.reportValidity(); input.focus(); return; }
     if (mode === 'live') clearResults();
     $('runScore').disabled = true; status.textContent = 'Scoring the reviewed plan…';
     const request = new AbortController(); scoreRequest = request;
@@ -444,7 +464,8 @@
         longitude: plan.input.lon, latitude: plan.input.lat, objective: plan.input.objective,
         comparisons: comparisons.map(({ feature_id, header, weight }) => ({ feature_id, header, weight })),
         result_count, min_separation_km, ...(menu.continent_filter?.available ? { selected_continents: [...$('continents').querySelectorAll('input:checked')].map(input => input.value) } : {}),
-        filters: activeFilters.map(({ feature_id, header, operator, value, value_max }) => ({ feature_id, header, operator, ...(!['has_data','missing'].includes(operator) ? {value} : {}), ...(operator === 'between' ? {value_max} : {}) }))
+        filters: activeFilters.map(({ feature_id, header, operator, value, value_max }) => ({ feature_id, header, operator, ...(!['has_data','missing'].includes(operator) ? {value} : {}), ...(operator === 'between' ? {value_max} : {}) })),
+        ...(accessibility ? { accessibility } : {})
       }) });
       const data = await response.json();
       if (scoreRequest !== request) return;
@@ -466,7 +487,9 @@
       output.before(context);
       if (Array.isArray(data.ranked)) {
         mode = 'live'; recorded = { run_id: 'live Method D', revision: data.reference_id || 'not supplied' };
-        locations = data.ranked.map((row, index) => ({ name: row.region_id, region_id: row.region_id, lat: row.latitude, lon: row.longitude, score: row.score, elevation_m: row.elevation_m, rank: row.rank, marker: index + 1, group_distances: row.group_distances, group_contributions: row.group_contributions, environment: 'unspecified' }));
+        const location = (row, index) => ({ name: row.region_id, region_id: row.region_id, lat: row.latitude, lon: row.longitude, score: row.score, similarity_score: row.similarity_score, accessibility_score: row.accessibility_score, final_score: row.final_score, resource_distances_m: row.resource_distances_m, accessibility_covered: row.accessibility_covered, resource_edge_flags: row.resource_edge_flags, elevation_m: row.elevation_m, rank: row.rank, marker: index + 1, group_distances: row.group_distances, group_contributions: row.group_contributions, environment: 'unspecified' });
+        locations = data.ranked.map(location);
+        window.Results?.setTradeoffs(accessibility ? (data.tradeoffs || []).map((row, index) => ({ ...location(row, index), marker: undefined, similarity_delta: row.similarity_delta, accessibility_delta: row.accessibility_delta })) : []);
         window.resultFeatureLabels = Object.fromEntries(comparisons.flatMap(item => [[item.feature_id, friendly(item)], [item.header, friendly(item)]]));
         selectedId = null; renderLocations();
         setPlanet('earth');

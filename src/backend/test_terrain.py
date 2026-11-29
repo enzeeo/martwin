@@ -231,6 +231,63 @@ class TerrainTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Continent filtering is unavailable"):
                 backend.score(selected, selected.weights())
 
+    def test_accessibility_zero_matches_raw_ties_and_spatial_separation(self):
+        with TemporaryDirectory() as folder:
+            backend, plan = self._prepare(Path(folder), [0, 3599, 1, 400], slope=[0, 0, 1, 2])
+            plan = plan.model_copy(update={"result_count": 2, "min_separation_km": 25.0})
+            legacy = backend.score(plan, plan.weights())
+            self.assertEqual([row["rank"] for row in legacy["ranked"]], [1, 4])
+            zero = ConfirmedPlan.model_validate(plan.model_dump() | {
+                "accessibility": {"weight": 0, "resources": ["road_m"]},
+            })
+            self.assertEqual(json.dumps(backend.score(zero, zero.weights())), json.dumps(legacy))
+            self.assertNotIn("_accessibility_data", vars(backend))
+
+    def test_accessibility_annotates_utah_results_and_tradeoffs(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder)
+            backend, plan = self._prepare(path, [0, 1, 400], slope=[0, 1, 2],
+                                          filters={"elev_mean": [90, 120, 150]})
+            sidecar = path / "accessibility"
+            sidecar.mkdir()
+            (sidecar / "manifest.json").write_text(json.dumps({
+                "version": 1, "grid_revision": "fixture", "scope": "utah",
+                "resources": ["road_m", "fuel_m", "grocery_m", "power_m"],
+            }))
+            distances = np.full((3, 4), np.nan, dtype=np.float32)
+            distances[:, 0] = [22_000, 2_000, 0]
+            np.save(sidecar / "distances.npy", distances)
+            np.save(sidecar / "coverage.npy", [True, True, False])
+            edging = np.zeros((3, 4), dtype=bool)
+            edging[1, 0] = True
+            np.save(sidecar / "edge_flags.npy", edging)
+            self.assertEqual(backend.accessibility_scope, "utah")
+
+            plan = ConfirmedPlan.model_validate(plan.model_dump() | {
+                "result_count": 2, "accessibility": {"weight": 0.2, "resources": ["road_m"]},
+            })
+            result = backend.score(plan, plan.weights())
+            self.assertEqual(result["n_scored"], 3)
+            self.assertEqual([row["rank"] for row in result["ranked"]], [1, 3])
+            outside = result["ranked"][1]
+            self.assertFalse(outside["accessibility_covered"])
+            self.assertEqual(outside["resource_distances_m"], {"road_m": None})
+            self.assertEqual(outside["accessibility_score"], 0)
+            alternate, = result["tradeoffs"]
+            self.assertEqual(alternate["region_id"], "E_0001_00001")
+            self.assertTrue(alternate["accessibility_covered"])
+            self.assertEqual(alternate["resource_edge_flags"], {"road_m": True})
+            self.assertEqual(alternate["elevation_m"], 120)
+            self.assertEqual(alternate["latitude"], 0)
+            self.assertIn("context", alternate)
+
+            manifest = json.loads((sidecar / "manifest.json").read_text())
+            (sidecar / "manifest.json").write_text(json.dumps(manifest | {"grid_revision": "different"}))
+            invalid = TerrainBackend(path)
+            self.assertIsNone(invalid.accessibility_scope)
+            with self.assertRaisesRegex(RuntimeError, "Accessibility data is unavailable"):
+                invalid.score(plan, plan.weights())
+
     def _prepare(self, path, columns, *, slope, filters=None, continents=None):
         filters = filters or {}
         manifest = {

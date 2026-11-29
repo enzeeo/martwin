@@ -5,3 +5,14 @@
 - Failed: full tools/test_frontend.cjs repeatedly expected the map to be hidden during selection; current selection code preserves it.
 - Worked: focused tools/test_map_details.cjs drives the scoring flow and checks requested map behavior without imposing the old loading-flow expectation.
 - Check next time: reconcile full-suite visibility assertions with the owning session before treating that failure as a map regression.
+
+## 2026-11-27 — Local GDAL cannot load libsimdjson.36.dylib
+- Worked: launched `ogr2ogr` and `ogrinfo` with `DYLD_LIBRARY_PATH=/opt/homebrew/Cellar/simdjson/5.1.1/lib` to use the already installed compatible library. No global Homebrew changes were needed.
+
+## 2026-11-27 — Remote roads scan and substation geometry
+- A direct DuckDB query on the remote roads layer did not finish its first tile before cancellation at about four minutes. Inspect bounding-box statistics and read only intersecting row groups with PyArrow.
+- Native GeoParquet substation geometry was unsupported when returned through DuckDB. Normalize the Arrow geometry column to plain WKB bytes before passing results to Shapely.
+
+## 2026-11-27 — Global logistics retries and audit
+- Three dense 60° by 10° partitions hit the 15-minute HF limit. Split them into smaller partitions and verified that the retries reused completed shard receipts.
+- Computing expected tile IDs with `floor((lon + 180) / 5)` or the latitude equivalent shifted grid points just below a tile edge due to floating-point rounding. Independent counts using comparisons to the literal boundaries matched all 2,592 production tiles.

@@ -9,3 +9,15 @@
 
 ### 2026-11-25 — Testing branch only
 - Keep all Martwin work on `testing` or branches cut from it. `main` is read-only. The operational rules are in `AGENTS.md`.
+
+### 2026-11-27 — Utah logistics pilot
+- Join Earth logistics by Starman `region_id`. The pilot measures straight-line distances to mapped vehicle roads, fuel, groceries, and distribution substations. Use extract-edge flags before interpreting distances, and verify power availability separately.
+- The pilot is offline. Martwin ranking and Hugging Face publication are separate steps.
+
+### 2026-11-27 — Global Earth logistics
+- The verified logistics dataset is staged in the private HF bucket at `global-logistics-v0.1/`. Join by Starman `region_id` and use `manifest.json` to identify the grid revision, source versions, and complete shard list.
+- Each distance is straight-line from the cell center to the nearest mapped feature within 50 km for vehicle roads or 150 km for fuel, groceries, and distribution substations. Nulls indicate no mapped match within the search radius. Treat logistics as Earth-side context, filtering, or optional ranking.
+
+### 2026-11-27 — Finding Accessibility
+- Default to 0% and preserve raw Method D ordering. For positive weight, blend `100 × 2^(−D)` with the equal mean of selected resource scores. Provisional full-to-zero credit spans are 2–22 km for roads and 5–45 km for fuel, groceries, and substations. Missing matches score zero. Resource choices never affect candidate eligibility.
+- Build Pareto alternatives from all eligible cells using unrounded raw Method D and Accessibility. Compare up to three alternatives with the current top result. The frozen terrain bundle advertises Accessibility only when prepared sidecars align to its own Earth ID order and grid revision.

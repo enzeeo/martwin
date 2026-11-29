@@ -30,7 +30,8 @@ def filter_metadata(field, filter_headers, filter_choices):
     return details
 
 
-def catalog_menu(filter_headers=(), *, score_headers=(), filter_choices=None, continent_filter_available=False) -> dict:
+def catalog_menu(filter_headers=(), *, score_headers=(), filter_choices=None,
+                 continent_filter_available=False, accessibility_scope=None) -> dict:
     """Everything a reviewer may add: comparison families and Earth filter families."""
     filter_choices = filter_choices or {}
     keep = ("header", "stat", "meaning", "compare_mode", "caution", "scoring_status")
@@ -59,6 +60,7 @@ def catalog_menu(filter_headers=(), *, score_headers=(), filter_choices=None, co
         "continents": CONTINENTS,
         "policy": CONTINENT_POLICY,
     }
+    menu["accessibility"] = {"available": accessibility_scope is not None, "scope": accessibility_scope}
     return menu
 
 
@@ -103,6 +105,22 @@ class PlanFilter(BaseModel):
         return self
 
 
+AccessibilityResource = Literal["road_m", "fuel_m", "grocery_m", "power_m"]
+
+
+class PlanAccessibility(BaseModel):
+    weight: Annotated[float, Field(strict=True, ge=0, le=1, allow_inf_nan=False)] = 0
+    resources: Annotated[list[AccessibilityResource], Field(max_length=4)] = []
+
+    @model_validator(mode="after")
+    def _check_resources(self):
+        if self.weight > 0 and not self.resources:
+            raise ValueError("Select a resource to use Accessibility above 0%.")
+        if len(set(self.resources)) != len(self.resources):
+            raise ValueError("Accessibility resources must be unique.")
+        return self
+
+
 class ConfirmedPlan(BaseModel):
     longitude: Annotated[float, Field(strict=True, ge=-180, le=180, allow_inf_nan=False)]
     latitude: Annotated[float, Field(strict=True, ge=-90, le=90, allow_inf_nan=False)]
@@ -112,6 +130,7 @@ class ConfirmedPlan(BaseModel):
     selected_continents: Annotated[list[Continent], Field(max_length=len(CONTINENTS))] | None = None
     result_count: Annotated[int, Field(strict=True, ge=1, le=100)] = 10
     min_separation_km: Annotated[float, Field(strict=True, ge=0, allow_inf_nan=False)] = 25
+    accessibility: PlanAccessibility | None = None
 
     @model_validator(mode="after")
     def _check_against_catalog(self):

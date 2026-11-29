@@ -162,6 +162,30 @@ class ReviewStepTests(unittest.TestCase):
         self.assertEqual(result.json()["result_count"], 10)
         self.assertEqual(result.json()["min_separation_km"], 25)
 
+    def test_accessibility_catalog_and_score_settings(self):
+        self.assertEqual(self.client.get("/api/catalog").json()["accessibility"],
+                         {"available": False, "scope": None})
+
+        class Backend:
+            accessibility_scope = "utah"
+            score_headers = ()
+
+            def score(self, plan, weights):
+                return plan.accessibility.model_dump()
+
+        settings = {"weight": 0.2, "resources": ["road_m", "fuel_m"]}
+        with patch("src.backend.web.scoring_backend", return_value=Backend()):
+            self.assertEqual(self.client.get("/api/catalog").json()["accessibility"],
+                             {"available": True, "scope": "utah"})
+            result = self.client.post("/api/score", json={**self.plan, "accessibility": settings})
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.json(), settings)
+
+        unavailable = Mock()
+        unavailable.score.side_effect = RuntimeError("Accessibility data is unavailable")
+        with patch("src.backend.web.scoring_backend", return_value=unavailable):
+            self.assertEqual(self.client.post("/api/score", json={**self.plan, "accessibility": settings}).status_code, 503)
+
     def test_invalid_plans_never_reach_the_scorer(self):
         backend = Mock()
         bad = {
@@ -180,6 +204,10 @@ class ReviewStepTests(unittest.TestCase):
             "invalid site count": {"result_count": 0},
             "invalid separation": {"min_separation_km": -1},
             "invalid continent": {"selected_continents": ["Atlantis"]},
+            "accessibility above 100%": {"accessibility": {"weight": 1.01, "resources": ["road_m"]}},
+            "accessibility weight with no resources": {"accessibility": {"weight": 0.2, "resources": []}},
+            "duplicate accessibility resources": {"accessibility": {"weight": 0.2, "resources": ["road_m", "road_m"]}},
+            "unknown accessibility resource": {"accessibility": {"weight": 0.2, "resources": ["water_m"]}},
             "zero weight": {"comparisons": [{"feature_id": "relief", "header": "x", "weight": 0}]},
             "duplicate header": {"comparisons": self.plan["comparisons"][:1] * 2},
             "unknown filter": {"comparisons": self.plan["comparisons"][:1],

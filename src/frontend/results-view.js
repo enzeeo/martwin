@@ -90,10 +90,10 @@ const fmt=(v,p,n)=>Math.abs(v).toFixed(2)+'°'+(v>=0?p:n);
 const fmtLL=s=>fmt(s.lat,'N','S')+' '+fmt(s.lon,'E','W');
 const pad=n=>String(n).padStart(2,'0');
 
-let shown='earth',views={earth:{lat:15,lon:10,zoom:1},mars:{lat:0,lon:0,zoom:1}},view=views.earth,hot=null,hits=[],in3d=false;
-const selected=()=>locations.find(s=>siteId(s)===selectedId)||null;
+let shown='earth',views={earth:{lat:15,lon:10,zoom:1},mars:{lat:0,lon:0,zoom:1}},view=views.earth,hot=null,hits=[],in3d=false,tradeoffs=[],compared=null;
+const selected=()=>compared||locations.find(s=>siteId(s)===selectedId)||null;
 const markOf=(s,i)=>s.marker||s.rank||i+1;
-const scoreText=s=>Number.isFinite(s.score)?s.score.toFixed(3):'';
+const scoreText=s=>Number.isFinite(s.final_score)?s.final_score.toFixed(1):Number.isFinite(s.score)?s.score.toFixed(3):'';
 // Ranked cells only carry an ID, so name them after the nearest mapped place.
 function label(s){if(s.name&&s.name!==s.region_id)return {name:s.name,sub:placeDescription(s)};
  let d=placeDescription(s),m=/^(.*?) from (.*)$/.exec(d),parts=(m?m[2]:d).split(', ');
@@ -128,12 +128,30 @@ function bindMap(){let el=$('rsMap');
 function fit(rows=locations){if(!rows.length){views.earth={lat:15,lon:10,zoom:1};}else{let la=rows.map(s=>s.lat),lo=rows.map(s=>s.lon),a=Math.min(...lo),b=Math.max(...lo),t=Math.max(...la),d=Math.min(...la);views.earth={lat:Math.max(-60,Math.min(60,(t+d)/2)),lon:(a+b)/2,zoom:Math.max(1,Math.min(8,300/Math.max(35,b-a),130/Math.max(25,t-d)))};}if(shown==='earth')view=views.earth;draw();}
 
 /* ---------- list + title ---------- */
-function renderList(){let list=$('locations'),sel=selected();list.replaceChildren();
- if(!locations.length){let d=document.createElement('li');d.className='rs-empty';d.textContent=mode==='live'?'No results returned. Try changing your filters or separation.':'No locations in this result.';list.append(d);}
- locations.forEach((s,i)=>{let li=document.createElement('li'),b=document.createElement('button'),L=label(s);li.className='rs-row'+(s===sel?' sel':'');li.dataset.id=siteId(s);b.type='button';
-  b.setAttribute('aria-label','Compare match '+pad(markOf(s,i))+', '+L.name+', with the Mars target in 3D');
-  let r=document.createElement('span');r.className='r';r.textContent=pad(markOf(s,i));let n=document.createElement('span');n.className='nm';n.textContent=L.name;let sc=document.createElement('span');sc.className='sc';sc.textContent=scoreText(s);let rg=document.createElement('span');rg.className='rg';rg.textContent=L.sub;
-  b.append(r,n,sc,rg);b.onmouseenter=()=>{if(!in3d)setHot(s);preload().catch(()=>{});};b.onmouseleave=()=>{if(!in3d)setHot(null);};b.onclick=()=>open3d(s);li.append(b);list.append(li);});
+function resourceText(s){
+ if(s.accessibility_covered===false)return 'Outside Utah coverage';
+ let entries=Object.entries(s.resource_distances_m||{});if(!entries.length)return '';
+ let names={road_m:'road',fuel_m:'fuel',grocery_m:'grocery',power_m:'distribution substation'};
+ return entries.map(([key,value])=>`${names[key]||key.replace(/_m$/,'')} ${Number.isFinite(value)?(value/1000).toFixed(value<10000?1:0)+' km':'No mapped match'}`).join(' · ');
+}
+function scoreDetails(s){
+ let scores=[];
+ if(Number.isFinite(s.similarity_score))scores.push(`similarity ${s.similarity_score.toFixed(1)}`);
+ if(Number.isFinite(s.accessibility_score))scores.push(`accessibility ${s.accessibility_score.toFixed(1)}`);
+ if(Number.isFinite(s.final_score))scores.push(`final ${s.final_score.toFixed(1)}`);
+ return scores.join(' · ');
+}
+const deltaText=value=>{let rounded=Math.round((Number(value)||0)*10)/10;if(Object.is(rounded,-0)||rounded===0)return '0';return `${rounded>0?'+':'−'}${Math.abs(rounded)}`;};
+function renderRows(list, rows, tradeoff=false){let sel=selected();list.replaceChildren();
+ if(!rows.length){let d=document.createElement('li');d.className='rs-empty';d.textContent=mode==='live'?'No results returned. Try changing your filters or separation.':'No locations in this result.';list.append(d);return;}
+ rows.forEach((s,i)=>{let li=document.createElement('li'),b=document.createElement('button'),L=label(s);li.className='rs-row'+(s===sel?' sel':'');li.dataset.id=siteId(s);b.type='button';
+  let prefix=tradeoff?'Compare tradeoff':'Compare match'; b.setAttribute('aria-label',`${prefix} ${pad(markOf(s,i))}, ${L.name}, with the Mars target in 3D`);
+  let r=document.createElement('span');r.className='r';r.textContent=tradeoff?'↗':pad(markOf(s,i));let n=document.createElement('span');n.className='nm';n.textContent=L.name;let sc=document.createElement('span');sc.className='sc';sc.textContent=scoreText(s);let rg=document.createElement('span');rg.className='rg';rg.textContent=L.sub;
+  b.append(r,n,sc,rg);if(tradeoff){let d=document.createElement('span');d.className='rs-delta';d.textContent=`${deltaText(s.accessibility_delta)} accessibility · ${deltaText(s.similarity_delta)} similarity`;b.setAttribute('aria-description',d.textContent);b.append(d);}b.onmouseenter=()=>{if(!in3d&&!tradeoff)setHot(s);preload().catch(()=>{});};b.onmouseleave=()=>{if(!in3d&&!tradeoff)setHot(null);};b.onclick=()=>open3d(s);li.append(b);list.append(li);});
+}
+function renderList(){let list=$('locations');
+ renderRows(list,locations);
+ let disclosure=$('tradeoffs');if(disclosure){disclosure.hidden=!tradeoffs.length; if(tradeoffs.length)renderRows($('tradeoffLocations'),tradeoffs,true);}
  $('resultCount').textContent=locations.length+' / '+locations.length+' '+(mode==='recorded'?'recorded locations':'ranked locations');}
 function render(){let sec=$('mapSection');if(!sec)return;let empty=mode==='empty';sec.hidden=empty;
  if(empty){if(in3d)back(false);return;}
@@ -163,11 +181,14 @@ function startOrbit(){stopOrbit();if(!maps.mars)return;let b=$('rsOrbit');b.text
 function chrome3d(on){$('rsSplit').hidden=!on;$('rsMap').hidden=on;$('rsPlanet').hidden=on;$('rsAttr').hidden=on;for(let id of ['rsBack','rsCam','rsOrbit'])$(id).hidden=!on;}
 async function open3d(s){
  if(!locations.length)return;
- let s0=s||selected()||locations[0];selectedId=siteId(s0);
+ let s0=s||selected()||locations[0];if(locations.includes(s0))selectedId=siteId(s0);compared=s0;
  let keep=in3d&&maps.mars?{metres:metresAt('mars',maps.mars.getZoom()),pitch:maps.mars.getPitch(),bearing:maps.mars.getBearing()}:{metres:1000,...CAMS[camMode]};
- in3d=true;stopOrbit();hot=null;showTip(null);let my=++gen;chrome3d(true);camButtons();
+ in3d=true;stopOrbit();hot=null;showTip(null);let my=++gen;chrome3d(true);camButtons();$('rsBackBtn').focus({preventScroll:true});
  let L=label(s0),i=locations.indexOf(s0);
- $('rsNameMars').textContent=fmtLL(target);$('rsNameEarth').textContent=L.name;$('rsKEarth').textContent='earth · match '+pad(markOf(s0,i))+(scoreText(s0)?' · '+scoreText(s0):'');
+ $('rsNameMars').textContent=fmtLL(target);$('rsNameEarth').textContent=L.name;
+ let scores=scoreDetails(s0),resources=resourceText(s0),edge=Object.values(s0.resource_edge_flags||{}).some(Boolean);
+ $('rsKEarth').textContent='earth · '+(i>=0?'match '+pad(markOf(s0,i)):'tradeoff')+(!scores&&scoreText(s0)?' · '+scoreText(s0):'');
+ $('rsDetailEarth').textContent=[scores,resources&&`straight-line · ${resources}${edge?' · extract edge':''}`].filter(Boolean).join(' · ');
  renderList();
  for(let p of ['mars','earth']){$(P[p].load).hidden=false;$(P[p].load).textContent='loading';markers[p]?.remove();markers[p]=null;}
  let ml,lm,le;try{[ml,lm,le]=await Promise.all([preload(),marsMaxZoom(target),earthMaxZoom(s0)]);}catch(err){if(my===gen)$('rsLoadMars').textContent=$('rsLoadEarth').textContent='3d needs an internet connection';return;}
@@ -183,7 +204,7 @@ async function open3d(s){
   m.once('idle',ready);setTimeout(ready,15000);}
  scaleBar();}
 function pinEl(){let el=document.createElement('div'),col='#eba078';el.style.cssText=`width:12px;height:12px;border-radius:50%;background:${col};border:2px solid #101214;box-shadow:0 0 0 1px ${col}66,0 0 10px ${col}aa`;return el;}
-function back(focus=true){if(!in3d)return;gen++;stopOrbit();in3d=false;chrome3d(false);draw();if(focus)$('rsMap').focus({preventScroll:true});}
+function back(focus=true){if(!in3d)return;gen++;stopOrbit();in3d=false;compared=null;chrome3d(false);renderList();draw();if(focus)$('rsMap').focus({preventScroll:true});}
 function zoomBy(f){if(in3d){let m=maps.mars;if(m){stopOrbit();m.easeTo({zoom:m.getZoom()+Math.log2(f),duration:reduced?0:250});}return;}view.zoom=Math.max(1,Math.min(12,view.zoom*f));draw();}
 
 /* faint text-glyph star field, painted once, behind the whole section, matching the stage sky; spans the page column, not just the 1056px block */
@@ -203,6 +224,6 @@ function init(){if(!$('mapSection'))return;bindMap();
  addEventListener('resize',()=>{if(in3d)scaleBar();else draw();drawSky();});
  document.fonts?.ready.then(draw);
  setPlanet('earth');render();}
-window.Results={render,setPlanet,draw,fit,preload:()=>preload()};
+window.Results={render,setPlanet,draw,fit,preload:()=>preload(),setTradeoffs:rows=>{tradeoffs=rows;compared=null;}};
 init();
 })();

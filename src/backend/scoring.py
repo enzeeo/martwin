@@ -5,6 +5,14 @@ from dataclasses import dataclass
 import numpy as np
 
 
+ACCESSIBILITY_CURVES_M = {
+    "road_m": (2_000, 22_000),
+    "fuel_m": (5_000, 45_000),
+    "grocery_m": (5_000, 45_000),
+    "power_m": (5_000, 45_000),
+}
+
+
 @dataclass(frozen=True)
 class GroupFit:
     name: str
@@ -123,8 +131,47 @@ def _rank_stability(pool_ids, blocks, weights, deltas):
     }
 
 
+def _accessibility_scores(eligible, resources, coverage):
+    scores = np.zeros(len(eligible))
+    for resource, (full, zero) in ACCESSIBILITY_CURVES_M.items():
+        if resource not in resources:
+            continue
+        for start in range(0, len(eligible), 100_000):
+            batch = slice(start, start + 100_000)
+            rows = eligible[batch]
+            points = resources[resource][rows].astype(float)
+            np.subtract(zero, points, out=points)
+            points /= zero - full
+            np.clip(points, 0, 1, out=points)
+            if coverage is not None:
+                points[~coverage[rows]] = 0
+            scores[batch] += np.nan_to_num(points, copy=False)
+    scores /= len(resources)
+    scores *= 100
+    return scores
+
+
+def _pareto_positions(eligible, distances, accessibility):
+    def skyline(positions):
+        d = distances[eligible[positions]]
+        a = accessibility[positions]
+        order = np.lexsort((-a, d))
+        # The first member of a raw distance group has maximum accessibility.
+        sorted_distances = d[order]
+        first = np.flatnonzero(np.r_[True, sorted_distances[1:] != sorted_distances[:-1]])
+        order = order[first]
+        best = np.maximum.accumulate(a[order])
+        return positions[order[np.r_[True, best[1:] > best[:-1]]]]
+
+    # Locally dominated points cannot survive the global skyline.
+    batches = [skyline(np.arange(start, min(start + 100_000, len(eligible))))
+               for start in range(0, len(eligible), 100_000)]
+    return skyline(np.concatenate(batches))
+
+
 def score_candidates(region_ids, earth, mars, *, reference: MethodDReference, weights,
-                     deltas=None, top_k: int = 20, select_ranks=None, candidate_mask=None) -> dict:
+                     deltas=None, top_k: int = 20, select_ranks=None, candidate_mask=None,
+                     accessibility=None, annotate_rows=None) -> dict:
     """Rank an eligible Earth pool against one Mars target with Method D.
 
     `earth` and `mars` use the reference's representation keys and units.
@@ -137,6 +184,10 @@ def score_candidates(region_ids, earth, mars, *, reference: MethodDReference, we
     Optional select_ranks(ids, ranked_positions) chooses zero-based ranks
     from the full ordering and preserves those ranks in the returned records.
     Optional candidate_mask excludes Earth rows before scoring and ranking.
+    Optional accessibility=(weight, resource columns, coverage) blends scores
+    when weight is positive. Resource columns are aligned distances in meters.
+    Coverage is an aligned mask, or None for a worldwide bundle.
+    Optional annotate_rows(entries, positions) adds Earth metadata to returned sites.
     """
     ids = np.asarray(region_ids, dtype=str)
     groups = reference.groups
@@ -172,22 +223,76 @@ def score_candidates(region_ids, earth, mars, *, reference: MethodDReference, we
         blocks.append((group, columns, target))
 
     eligible = np.flatnonzero(complete)
-    ranked_positions = eligible[np.argsort(distances[eligible], kind="stable")]
+    active = accessibility is not None and accessibility[0] > 0
+    if active:
+        weight, resource_distances, coverage = accessibility
+        resource_scores = _accessibility_scores(eligible, resource_distances, coverage)
+        negative_final = distances[eligible]
+        np.negative(negative_final, out=negative_final)
+        np.exp2(negative_final, out=negative_final)
+        negative_final *= 100
+        negative_final *= -(1 - weight)
+        for start in range(0, len(eligible), 100_000):
+            batch = slice(start, start + 100_000)
+            negative_final[batch] -= weight * resource_scores[batch]
+        ordering = np.lexsort((distances[eligible], negative_final))
+    else:
+        ordering = np.argsort(distances[eligible], kind="stable")
+    ranked_positions = eligible[ordering]
     ranks = (np.arange(min(top_k, len(ranked_positions))) if select_ranks is None
              else np.asarray(select_ranks(ids, ranked_positions), dtype=int))
     top = ranked_positions[ranks]
-    pool = ranked_positions[:1000] if deltas is not None else ranked_positions[:0]
+    if deltas is None:
+        pool = top[:0]
+    elif active:
+        pool = eligible[np.argsort(distances[eligible], kind="stable")[:1000]]
+    else:
+        pool = ranked_positions[:1000].copy()
+    top_positions = ordering[ranks] if active else None
+    del ordering, ranked_positions
+    positions = top
+    if active and len(top):
+        frontier = _pareto_positions(eligible, distances, resource_scores)
+        baseline = top_positions[0]
+        same_pair = ((distances[eligible[frontier]] == distances[top[0]])
+                     & (resource_scores[frontier] == resource_scores[baseline]))
+        alternatives = frontier[~same_pair][:3]
+        positions = np.concatenate((top, eligible[alternatives]))
+        result_positions = np.concatenate((top_positions, alternatives))
     group_distances = {}
     shortlist = []
     for group, columns, target in blocks:
-        residual = (np.column_stack([column[top] for column in columns]) - target) / group.tolerances
+        residual = (np.column_stack([column[positions] for column in columns]) - target) / group.tolerances
         group_distances[group.name] = _group_distance(residual, group)
         if deltas is not None:
             pool_residual = (np.column_stack([column[pool] for column in columns]) - target) / group.tolerances
             shortlist.append((group, pool_residual))
         else:
             shortlist.append((group, None))
-    return {
+    entries = [
+        {"region_id": str(ids[row]),
+         **({"rank": int(ranks[i]) + 1} if i < len(top) else {}),
+         "score": float(distances[row]),
+         "group_distances": {name: float(values[i]) for name, values in group_distances.items()},
+         "group_contributions": {group.name: float(weight * group_distances[group.name][i])
+                                 for group, weight in zip(groups, group_weights)}}
+        for i, row in enumerate(positions)
+    ]
+    if active and entries:
+        similarities = 100 * np.exp2(-distances[positions])
+        for entry, local, row, similarity in zip(entries, result_positions, positions, similarities):
+            covered = coverage is None or bool(coverage[row])
+            entry.update(similarity_score=float(similarity), accessibility_score=float(resource_scores[local]),
+                         final_score=float(-negative_final[local]), accessibility_covered=covered, resource_distances_m={
+                             resource: float(values[row]) if covered and np.isfinite(values[row]) else None
+                             for resource, values in resource_distances.items()
+                         })
+        for entry in entries[len(top):]:
+            entry.update(similarity_delta=entry["similarity_score"] - entries[0]["similarity_score"],
+                         accessibility_delta=entry["accessibility_score"] - entries[0]["accessibility_score"])
+    if annotate_rows is not None:
+        annotate_rows(entries, positions)
+    result = {
         "method": "D",
         "reference_id": reference.reference_id,
         "group_fits": {group.name: {"n_reference": group.n_reference, "shrinkage": group.shrinkage,
@@ -195,12 +300,9 @@ def score_candidates(region_ids, earth, mars, *, reference: MethodDReference, we
         "effective_weights": dict(zip((group.name for group in groups), group_weights.tolist())),
         "n_scored": len(eligible),
         "n_incomplete": n_candidates - len(eligible),
-        "ranked": [
-            {"region_id": str(ids[row]), "rank": int(ranks[i]) + 1, "score": float(distances[row]),
-             "group_distances": {name: float(values[i]) for name, values in group_distances.items()},
-             "group_contributions": {group.name: float(weight * group_distances[group.name][i])
-                                     for group, weight in zip(groups, group_weights)}}
-            for i, row in enumerate(top)
-        ],
+        "ranked": entries[:len(top)],
         "rank_stability": _rank_stability(ids[pool].tolist(), shortlist, group_weights, deltas),
     }
+    if active:
+        result["tradeoffs"] = entries[len(top):]
+    return result

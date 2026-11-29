@@ -67,3 +67,11 @@ changes. Verification includes catalog/selection/API fixtures and real-data prob
 for every exposed comparison and filter.
 
 Browser and API defaults: 10 results, minimum 25 km center-to-center separation. Map hover previews geographic details; clicking pins them until dismissed. Offline place labels report great-circle distance to a Natural Earth populated place, with that place's region/country; they do not assign administrative membership to the result cell.
+
+## Finding accessibility
+
+`GET /api/catalog` exposes `accessibility.available` and `accessibility.scope` (`utah`, `global`, or `null`). The optional score request field is `accessibility: {"weight": 0.2, "resources": ["road_m", "fuel_m", "grocery_m", "power_m"]}`. Weight is a fraction between 0 and 1. Positive weights require at least one distinct resource. If the field is omitted or its weight is zero, scoring follows the original Method D path and returns the original response shape. Positive weights require a compatible prepared logistics dataset.
+
+At positive weights, `score` retains the raw Method D distance. Each ranked site also returns `similarity_score`, `accessibility_score`, `final_score`, selected `resource_distances_m` (nullable), and `accessibility_covered`. Utah rows also carry `resource_edge_flags` for distances that may overestimate proximity near the extract boundary. A resource contributes zero when no match is mapped, and a cell outside Utah pilot coverage receives zero accessibility points. Both stay eligible under the existing rules. The result panel identifies the pilot coverage separately from missing mapped matches.
+
+The final score orders all eligible candidates before spatial separation. `tradeoffs` returns up to three distinct Pareto alternatives with site details and `similarity_delta` and `accessibility_delta` against the top ranked site. Dominance uses exact raw Method D and accessibility across all eligible cells. Result count and separation apply to ranked results only. See [calibration and preparation](resource-accessibility-scoring.md#accessibility-v1-pilot-calibration).
