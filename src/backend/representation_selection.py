@@ -12,13 +12,15 @@ from .terrain_features import comparison_alternatives
 PROMPTS = Path(__file__).with_name("prompts")
 REQUEST_TIMEOUT_SECONDS = 20 * 60
 INTELLECT_FREE_MODEL = "prime-intellect/intellect-4:free"
+NEMOTRON_FREE_JSON_MODEL = "nvidia/nemotron-3.5-super-vl:free"
 NEMOTRON_TOOL_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
 logger = logging.getLogger(__name__)
 
 
 def _generate(messages, schema, *, timeout):
     token = os.environ.get("OPENROUTER_API_KEY")
-    model = os.environ.get("OPENROUTER_MODEL") or INTELLECT_FREE_MODEL
+    configured_model = os.environ.get("OPENROUTER_MODEL")
+    model = configured_model or INTELLECT_FREE_MODEL
     if os.environ.get("MARTWIN_FEATURE_ENCODER") == "pinecone" and not model.endswith(":free"):
         raise RuntimeError("The Pinecone deployment requires an OpenRouter :free model.")
     if not token:
@@ -28,12 +30,15 @@ def _generate(messages, schema, *, timeout):
     use_tool = model == NEMOTRON_TOOL_MODEL
     stage = "representations" if "comparisons" in schema["properties"] else "needs"
     payload = {
-        "model": model,
         "provider": {"require_parameters": True},
         "messages": messages,
         "temperature": 0,
         "max_tokens": 8192 if stage == "representations" or model == INTELLECT_FREE_MODEL else 2048,
     }
+    if configured_model:
+        payload["model"] = model
+    else:
+        payload["models"] = [INTELLECT_FREE_MODEL, NEMOTRON_FREE_JSON_MODEL]
     if model == INTELLECT_FREE_MODEL:
         # Internal reasoning shares the output limit with the JSON answer.
         payload["reasoning"] = {"effort": "low"}

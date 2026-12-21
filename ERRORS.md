@@ -1,5 +1,9 @@
 # Errors
 
+## 2026-12-21 — INTELLECT-4 free provider rate-limits the live Jezero test
+- Repeated live requests matched features in Pinecone, then OpenRouter reported a shared-provider 429 for the representation stage.
+- With no explicit model override, Martwin asks OpenRouter to try INTELLECT-4 first and fall back to NVIDIA Nemotron 3.5 Super VL. Both are free and support the same strict JSON request. An explicit model override pins one model.
+
 ## 2026-12-21 — INTELLECT-4 spends the Jezero needs request budget on reasoning
 - OpenRouter recorded a successful upstream HTTP response with `finish_reason: length` and 2,048 output tokens, all reasoning. This matched the needs request's 2,048-token cap. No tokens remained for the required JSON.
 - Martwin now requests low reasoning effort and an 8,192-token output budget on both INTELLECT-4 free calls. A response with `finish_reason: length` logs the failed stage and configured budget before JSON validation.

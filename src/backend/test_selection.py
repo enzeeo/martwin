@@ -47,6 +47,7 @@ class SelectionTests(unittest.TestCase):
 
         payload = json.loads(urlopen.call_args.args[0].data)
         self.assertEqual(payload["model"], "nvidia/nemotron-3-ultra-550b-a55b:free")
+        self.assertNotIn("models", payload)
         self.assertNotIn("response_format", payload)
         self.assertNotIn("reasoning", payload)
         self.assertEqual(payload["max_tokens"], 2048)
@@ -58,9 +59,10 @@ class SelectionTests(unittest.TestCase):
         "OPENROUTER_API_KEY": "fixture-key", "MARTWIN_FEATURE_ENCODER": "pinecone",
     })
     @patch("src.backend.representation_selection.urlopen")
-    def test_default_model_uses_free_json_schema(self, urlopen):
+    def test_default_route_can_use_free_json_fallback(self, urlopen):
         content = '{"needs":["slope"]}'
         urlopen.return_value = BytesIO(json.dumps({
+            "model": "nvidia/nemotron-3.5-super-vl:free",
             "choices": [{"message": {"content": content}}],
         }).encode())
         schema = {"type": "object", "properties": {"needs": {"type": "array"}}}
@@ -68,7 +70,11 @@ class SelectionTests(unittest.TestCase):
         result = _generate([{"role": "user", "content": "Compare slope."}], schema, timeout=25)
 
         payload = json.loads(urlopen.call_args.args[0].data)
-        self.assertEqual(payload["model"], "prime-intellect/intellect-4:free")
+        self.assertEqual(payload["models"], [
+            "prime-intellect/intellect-4:free", "nvidia/nemotron-3.5-super-vl:free",
+        ])
+        self.assertNotIn("model", payload)
+        self.assertTrue(payload["provider"]["require_parameters"])
         self.assertEqual(payload["response_format"]["json_schema"]["schema"], schema)
         self.assertEqual(payload["reasoning"], {"effort": "low"})
         self.assertEqual(payload["max_tokens"], 8192)
