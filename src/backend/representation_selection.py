@@ -1,6 +1,7 @@
 """Select catalog representations with a model needs call and one batched representation call."""
 
 import json
+import logging
 import os
 from pathlib import Path
 from urllib.request import Request, urlopen
@@ -10,13 +11,14 @@ from .terrain_features import comparison_alternatives
 
 PROMPTS = Path(__file__).with_name("prompts")
 REQUEST_TIMEOUT_SECONDS = 20 * 60
-DEFAULT_OPENROUTER_MODEL = "prime-intellect/intellect-4:free"
+INTELLECT_FREE_MODEL = "prime-intellect/intellect-4:free"
 NEMOTRON_TOOL_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
+logger = logging.getLogger(__name__)
 
 
 def _generate(messages, schema, *, timeout):
     token = os.environ.get("OPENROUTER_API_KEY")
-    model = os.environ.get("OPENROUTER_MODEL") or DEFAULT_OPENROUTER_MODEL
+    model = os.environ.get("OPENROUTER_MODEL") or INTELLECT_FREE_MODEL
     if os.environ.get("MARTWIN_FEATURE_ENCODER") == "pinecone" and not model.endswith(":free"):
         raise RuntimeError("The Pinecone deployment requires an OpenRouter :free model.")
     if not token:
@@ -24,13 +26,17 @@ def _generate(messages, schema, *, timeout):
 
     selection_tool = "representation_selection"
     use_tool = model == NEMOTRON_TOOL_MODEL
+    stage = "representations" if "comparisons" in schema["properties"] else "needs"
     payload = {
         "model": model,
         "provider": {"require_parameters": True},
         "messages": messages,
         "temperature": 0,
-        "max_tokens": 8192 if "comparisons" in schema["properties"] else 2048,
+        "max_tokens": 8192 if stage == "representations" or model == INTELLECT_FREE_MODEL else 2048,
     }
+    if model == INTELLECT_FREE_MODEL:
+        # Internal reasoning shares the output limit with the JSON answer.
+        payload["reasoning"] = {"effort": "low"}
     if use_tool:
         payload["tools"] = [{
             "type": "function",
@@ -53,7 +59,12 @@ def _generate(messages, schema, *, timeout):
     )
     with urlopen(request, timeout=timeout) as response:
         try:
-            message = json.load(response)["choices"][0]["message"]
+            choice = json.load(response)["choices"][0]
+            if choice.get("finish_reason") == "length":
+                detail = f"OpenRouter {stage} response reached the output token limit"
+                logger.warning("%s (%s tokens)", detail, payload["max_tokens"])
+                raise ValueError(detail)
+            message = choice["message"]
             if use_tool:
                 for call in message.get("tool_calls") or []:
                     function = call["function"]
@@ -61,7 +72,7 @@ def _generate(messages, schema, *, timeout):
                         return function["arguments"]
                 return None
             return message["content"]
-        except (ValueError, KeyError, TypeError, IndexError, AttributeError):
+        except (json.JSONDecodeError, UnicodeDecodeError, KeyError, TypeError, IndexError, AttributeError):
             raise ValueError("Invalid OpenRouter response.") from None
 
 

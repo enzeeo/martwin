@@ -1,5 +1,10 @@
 # Errors
 
+## 2026-12-21 — INTELLECT-4 spends the Jezero needs request budget on reasoning
+- OpenRouter recorded a successful upstream HTTP response with `finish_reason: length` and 2,048 output tokens, all reasoning. This matched the needs request's 2,048-token cap. No tokens remained for the required JSON.
+- Martwin now requests low reasoning effort and an 8,192-token output budget on both INTELLECT-4 free calls. A response with `finish_reason: length` logs the failed stage and configured budget before JSON validation.
+- The separate live replay returned a shared-provider 429 before yielding a selection. Verify the patched requests on the live endpoint after deployment.
+
 ## 2026-12-21 — OpenRouter's upstream provider rejects representation selection
 - The live Northflank stream finished Pinecone feature matching and then returned HTTP 429. The upstream response identified provider rate limiting for the free GLM 5.3 model. OpenRouter Activity showed zero requests, which did not identify the limit.
 - The selection endpoints recognize the documented rate-limit categories and return static messages. Check the reported category before retrying or changing free models.

@@ -48,6 +48,8 @@ class SelectionTests(unittest.TestCase):
         payload = json.loads(urlopen.call_args.args[0].data)
         self.assertEqual(payload["model"], "nvidia/nemotron-3-ultra-550b-a55b:free")
         self.assertNotIn("response_format", payload)
+        self.assertNotIn("reasoning", payload)
+        self.assertEqual(payload["max_tokens"], 2048)
         self.assertEqual(payload["tool_choice"]["function"]["name"], "representation_selection")
         self.assertEqual(payload["tools"][0]["function"]["parameters"], schema)
         self.assertEqual(result, arguments)
@@ -68,7 +70,27 @@ class SelectionTests(unittest.TestCase):
         payload = json.loads(urlopen.call_args.args[0].data)
         self.assertEqual(payload["model"], "prime-intellect/intellect-4:free")
         self.assertEqual(payload["response_format"]["json_schema"]["schema"], schema)
+        self.assertEqual(payload["reasoning"], {"effort": "low"})
+        self.assertEqual(payload["max_tokens"], 8192)
         self.assertEqual(result, content)
+
+    @patch("src.backend.representation_selection.os.environ", {"OPENROUTER_API_KEY": "fixture-key"})
+    @patch("src.backend.representation_selection.urlopen")
+    def test_needs_completion_cutoff_is_reported_before_validation(self, urlopen):
+        urlopen.return_value = BytesIO(json.dumps({
+            "choices": [{"finish_reason": "length", "message": {"content": None}}],
+            "usage": {"completion_tokens": 2048, "completion_tokens_details": {"reasoning_tokens": 2048}},
+        }).encode())
+        families = representation_families(["slope"], available={
+            "comparisons": {"slope_p90"}, "filters": set(),
+        })
+
+        with (self.assertLogs("src.backend.representation_selection", level="WARNING") as logs,
+              self.assertRaisesRegex(ValueError, "OpenRouter needs response reached the output token limit")):
+            choose_representations("Compare slopes.", 18.4447, 77.4509, families["comparisons"], {})
+
+        self.assertIn("needs response reached the output token limit (8192 tokens)", logs.output[0])
+        urlopen.assert_called_once()
 
     def test_nonterrain_comparisons_and_earth_filters_use_separate_menus(self):
         selections = {
