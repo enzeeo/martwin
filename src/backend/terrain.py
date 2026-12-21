@@ -2,6 +2,7 @@
 
 import json
 import operator
+from concurrent.futures import ThreadPoolExecutor
 from functools import cached_property
 
 import numpy as np
@@ -22,25 +23,41 @@ FILTER_OPERATIONS = {
 
 
 class TerrainBackend:
-    def __init__(self, directory):
+    def __init__(self, directory=None, *, remote=None):
         self.directory = directory
+        self.remote = remote
 
     def _load(self, name):
+        if self.remote is not None:
+            return self.remote.load(name)
         return np.load(self.directory / f"{name}.npy", mmap_mode="r", allow_pickle=False)
 
+    def _exists(self, name):
+        if self.remote is not None:
+            return self.remote.exists(name)
+        return (self.directory / name).is_file()
+
+    def _read_json(self, name):
+        if self.remote is not None:
+            return self.remote.read_json(name)
+        return json.loads((self.directory / name).read_text(encoding="utf-8"))
+
     def _has_complete_inputs(self, population, columns, shape):
-        complete = np.ones(shape, dtype=bool)
-        for column in columns:
-            values = self._load(f"{population}_{column}")
-            if values.shape != shape:
-                return False
-            complete &= np.isfinite(values)
-        return complete.any()
+        inputs = [self._load(f"{population}_{column}") for column in columns]
+        if any(values.shape != shape for values in inputs):
+            return False
+        for start in range(0, shape[0], 100_000):
+            batch = slice(start, min(start + 100_000, shape[0]))
+            complete = np.ones(batch.stop - batch.start, dtype=bool)
+            for values in inputs:
+                complete &= np.isfinite(values[batch])
+            if complete.any():
+                return True
+        return False
 
     @cached_property
     def manifest(self):
-        manifest = json.loads((self.directory / "manifest.json").read_text(encoding="utf-8"))
-        return manifest
+        return self._read_json("manifest.json")
 
     @cached_property
     def reference(self):
@@ -58,7 +75,8 @@ class TerrainBackend:
                            and len(values) != self.manifest["reference_count"])
                        for values in reference.values()):
                     continue
-                fit = fit_reference(reference, {header: dict.fromkeys(columns, tolerance)},
+                fit = fit_reference({column: values[:] for column, values in reference.items()},
+                                    {header: dict.fromkeys(columns, tolerance)},
                                     reference_id=self.manifest["reference_id"])
                 groups.extend(fit.groups)
             except (OSError, ValueError, TypeError):
@@ -87,22 +105,22 @@ class TerrainBackend:
 
     @cached_property
     def earth_grid(self):
-        return self._load("earth_edges"), self._load("earth_counts")
+        return self._load("earth_edges")[:], self._load("earth_counts")[:]
 
     @cached_property
     def mars_grid(self):
-        edges, counts = self._load("mars_edges"), self._load("mars_counts")
+        edges, counts = self._load("mars_edges")[:], self._load("mars_counts")[:]
         return edges, counts, np.r_[0, np.cumsum(counts)]
 
     @cached_property
     def filter_headers(self):
-        available = set()
         prepared = self.manifest.get("filter_headers", [])
-        for header in prepared:
+
+        def usable(header):
             try:
                 values = self._load(f"filter_{header}")
             except (ValueError, OSError):
-                continue
+                return False
             data_type = metadata(header)["data_type"]
             kind = values.dtype.kind
             allowed_kinds = {
@@ -110,18 +128,25 @@ class TerrainBackend:
                 "boolean": "biuf",
             }.get(data_type, "iuf" if data_type in NUMERIC_TYPES else "biufU")
             count = self.manifest.get("filter_counts", {}).get(header)
-            populated = (count > 0 if count is not None else
-                         ((values != "").any() if kind == "U" else np.isfinite(values).any()))
-            if kind in allowed_kinds and values.shape == self.earth_ids.shape and populated:
-                available.add(header)
+            if kind not in allowed_kinds or values.shape != self.earth_ids.shape:
+                return False
+            present = (lambda batch: batch != "") if kind == "U" else np.isfinite
+            return count > 0 if count is not None else any(
+                present(values[start:start + 100_000]).any() for start in range(0, len(values), 100_000)
+            )
+
+        if self.remote is not None and prepared:
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                available = {header for header, populated in zip(prepared, pool.map(usable, prepared)) if populated}
+        else:
+            available = {header for header in prepared if usable(header)}
         if "slope_mean" not in prepared:
             try:
-                values = self._load("earth_slope_mean")
-                if values.shape == self.earth_ids.shape and np.isfinite(values).any():
+                if self._has_complete_inputs("earth", ("slope_mean",), self.earth_ids.shape):
                     available.add("slope_mean")
             except (OSError, ValueError):
                 pass
-        if all((self.directory / f"earth_{name}.npy").is_file() for name in ("edges", "counts")):
+        if all(self._exists(f"earth_{name}.npy") for name in ("edges", "counts")):
             available.update(GRID_FIELDS)
         return available
 
@@ -146,13 +171,12 @@ class TerrainBackend:
     def continent_filter_available(self):
         provenance = self.manifest.get("continent_filter", {})
         return bool(provenance.get("source") and provenance.get("policy")
-                    and (self.directory / "earth_continent.npy").is_file())
+                    and self._exists("earth_continent.npy"))
 
     @cached_property
     def _accessibility_data(self):
         try:
-            path = self.directory / "accessibility" / "manifest.json"
-            manifest = json.loads(path.read_text(encoding="utf-8"))
+            manifest = self._read_json("accessibility/manifest.json")
             if (not isinstance(manifest, dict) or manifest.get("version") != 1
                     or manifest.get("grid_revision") != self.manifest["starman_revision"]
                     or manifest.get("resources") != list(ACCESSIBILITY_CURVES_M)):
@@ -194,49 +218,61 @@ class TerrainBackend:
         return self._load(f"filter_{header}")
 
     def _filter_mask(self, rules, continents):
-        if continents is None:
-            eligible = np.ones(len(self.earth_ids), dtype=bool)
-        else:
+        eligible = np.ones(len(self.earth_ids), dtype=bool)
+        if continents is not None:
             if not self.continent_filter_available:
                 raise ValueError("Continent filtering is unavailable in the prepared Earth data.")
             codes = [CONTINENTS.index(name) + 1 for name in continents]
-            eligible = np.isin(self._load("earth_continent"), codes)
+            values = self._load("earth_continent")
+            for start in range(0, len(eligible), 100_000):
+                batch = slice(start, start + 100_000)
+                eligible[batch] = np.isin(values[batch], codes)
 
-        coordinates = None
+        prepared = []
         for rule in rules:
             if rule.header not in self.filter_headers:
                 raise ValueError(f"Filter {rule.header!r} is unavailable in the prepared Earth data.")
-            if rule.header in GRID_FIELDS:
-                if coordinates is None:
-                    coordinates = dict(zip(("center_lat", "center_lon"), self._earth_coordinates(self.earth_ids)))
-                values = coordinates[rule.header]
-            else:
-                values = self._filter_values(rule.header)
             data_type = metadata(rule.header)["data_type"]
-            if values.dtype.kind == "U":
-                present = values != ""
-            elif data_type == "boolean":
-                present = (values == 0) | (values == 1)
-            else:
-                present = np.isfinite(values)
-            if rule.operator == "has_data":
-                eligible &= present
-            elif rule.operator == "missing":
-                eligible &= ~present
-            else:
-                if data_type == "categorical":
-                    choices = {entry["value"] for entry in self.filter_choices[rule.header]}
-                    requested = rule.value if rule.operator == "in" else [rule.value]
-                    if not choices.issuperset(requested):
-                        raise ValueError(f"Filter {rule.header!r} has an unknown category in the prepared Earth data.")
-                if rule.operator == "between":
-                    matching = (values >= rule.value) & (values <= rule.value_max)
-                elif rule.operator == "in":
-                    matching = np.isin(values, rule.value)
+            if data_type == "categorical" and rule.operator not in ("has_data", "missing"):
+                choices = {entry["value"] for entry in self.filter_choices[rule.header]}
+                requested = rule.value if rule.operator == "in" else [rule.value]
+                if not choices.issuperset(requested):
+                    raise ValueError(f"Filter {rule.header!r} has an unknown category in the prepared Earth data.")
+            prepared.append((rule, data_type, None if rule.header in GRID_FIELDS else self._filter_values(rule.header)))
+
+        for start in range(0, len(eligible), 100_000):
+            batch = slice(start, start + 100_000)
+            coordinates = None
+            for rule, data_type, column in prepared:
+                if not eligible[batch].any():
+                    break
+                if column is None:
+                    if coordinates is None:
+                        coordinates = dict(zip(("center_lat", "center_lon"), self._earth_coordinates(self.earth_ids[batch])))
+                    values = coordinates[rule.header]
                 else:
-                    matching = FILTER_OPERATIONS[rule.operator](values, rule.value)
-                eligible &= present & matching
+                    values = column[batch]
+                eligible[batch] &= self._match_filter(rule, data_type, values)
         return eligible
+
+    def _match_filter(self, rule, data_type, values):
+        if values.dtype.kind == "U":
+            present = values != ""
+        elif data_type == "boolean":
+            present = (values == 0) | (values == 1)
+        else:
+            present = np.isfinite(values)
+        if rule.operator == "has_data":
+            return present
+        if rule.operator == "missing":
+            return ~present
+        if rule.operator == "between":
+            matching = (values >= rule.value) & (values <= rule.value_max)
+        elif rule.operator == "in":
+            matching = np.isin(values, rule.value)
+        else:
+            matching = FILTER_OPERATIONS[rule.operator](values, rule.value)
+        return present & matching
 
     def _separated_ranks(self, ids, positions, count, minimum_km):
         if count == 1 or minimum_km == 0:
@@ -246,8 +282,9 @@ class TerrainBackend:
         minimum = np.sin(minimum_km / (2 * EARTH_RADIUS_KM)) ** 2
         ranks = []
         accepted = []
-        for start in range(0, len(positions), 4096):
-            lat_deg, lon_deg = self._earth_coordinates(ids[positions[start:start + 4096]])
+        batch_size = 64 if self.remote is not None else 4096
+        for start in range(0, len(positions), batch_size):
+            lat_deg, lon_deg = self._earth_coordinates(ids[positions[start:start + batch_size]])
             lat, lon = np.radians(lat_deg), np.radians(lon_deg)
             cos_lat = np.cos(lat)
             available = np.ones(len(lat), dtype=bool)
@@ -273,11 +310,20 @@ class TerrainBackend:
     def native_context(self, planet, rows):
         """Return finite native values without adding them to the score."""
         result = [{} for _ in rows]
-        for header, field in self.manifest.get("context_fields", {}).get(planet, {}).items():
+        fields = self.manifest.get("context_fields", {}).get(planet, {})
+
+        def read(header):
             try:
-                values = self._load(f"context_{planet}_{header}")[rows]
+                return self._load(f"context_{planet}_{header}")[rows]
             except (OSError, ValueError):
-                continue
+                return ()
+
+        if self.remote is not None and fields:
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                values_by_field = list(pool.map(read, fields))
+        else:
+            values_by_field = map(read, fields)
+        for (header, field), values in zip(fields.items(), values_by_field):
             for item, value in zip(result, values):
                 if np.isfinite(value):
                     item[header] = (field["categories"][int(value)] if "categories" in field else float(value))
@@ -351,7 +397,7 @@ class TerrainBackend:
             "latitude": float((edges[band] + edges[band + 1]) / 2),
             "longitude": float(-180 + 360 * (col + 0.5) / counts[band]),
         }
-        if (self.directory / "mars_elev_mean.npy").is_file():
+        if self._exists("mars_elev_mean.npy"):
             elevation = self._load("mars_elev_mean")[target_row]
             if np.isfinite(elevation):
                 result["mars_location"]["elevation_m"] = float(elevation)

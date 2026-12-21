@@ -69,33 +69,29 @@ the calibrated catalog has been reviewed and the push approved.
    | `OPENROUTER_API_KEY` | OpenRouter free account key |
    | `OPENROUTER_MODEL` | Leave unset for `nvidia/nemotron-3-ultra-550b-a55b:free` |
    | `MARTWIN_DATA_REPO` | `enzeeoai/martwin-scoring` |
-   | `MARTWIN_DATA_REVISION` | Full commit SHA for the prepared dataset version you intend to serve |
-   | `HF_TOKEN` | Hugging Face read token scoped to the private dataset |
-   | `GUARDIANS_TERRAIN_DIR` | Leave unset to download the bundle |
+   | `MARTWIN_DATA_REVISION` | Optional. Leave unset to use the default branch at startup |
+   | `HF_TOKEN` | Hugging Face read token with access to the private manifest dataset and its scoring bucket |
+   | `GUARDIANS_TERRAIN_DIR` | Leave unset to read from Hugging Face |
    | `MARTWIN_PINECONE_CATALOG` | Leave unset to use the artifact included in the image |
 
-   The prepared dataset must have `manifest.json` at its root alongside the
-   terrain arrays and any prepared sidecars. The app downloads it to
-   `/home/user/app/data/scoring` before opening the HTTP port. Allow enough
-   ephemeral disk for the download and expect a fresh instance to download it
-   again. If a complete bundle is already available on a mounted path, set
-   `GUARDIANS_TERRAIN_DIR` to the path containing its manifest and leave the
-   download settings unset. Confirm Sandbox coverage before adding a
-   persistent disk. [Prepared bundle format](starman-integration.md) ·
+   The prepared dataset must have `manifest.json` at its root. The manifest can
+   point to prepared arrays and sidecars in a Hugging Face bucket. The
+   `bucket_storage` entry identifies the bucket and versioned prefix. At startup the app reads the manifest
+   and lists the available files. Scoring reads the required array ranges into
+   memory in batches. A global run can still read every row of a selected
+   feature. Restart the service to pick up changes to the manifest.
+   If a prepared bundle is already mounted, set `GUARDIANS_TERRAIN_DIR` to
+   the directory containing its manifest. [Prepared bundle format](starman-integration.md) ·
    [Combined service setup](https://northflank.com/docs/v1/application/getting-started/build-and-deploy-your-code)
 5. Under **Health checks**, use HTTP GET **`/healthz`** on **`7860`** for startup
-   and readiness. Set a startup grace period that covers a fresh terrain
-   download. Start with a 300-second budget (10-second period, 30 failures) and
-   a 5-second timeout if the dashboard accepts those values. Set the readiness
-   check to a 10-second period and 5-second timeout. Compare the startup budget
-   with the measured first download before relying on it. The health route
-   checks the web server. A selection and scoring request verify the providers
-   and bundle. [Health check settings](https://northflank.com/docs/v1/application/observe/configure-health-checks)
+   and readiness. Allow time at startup for Hugging Face to serve the manifest.
+   The health route checks the web server. A selection and scoring request verify
+   the providers and bundle. [Health check settings](https://northflank.com/docs/v1/application/observe/configure-health-checks)
 6. After the service starts, verify `GET /healthz` returns
    `{"status":"ok"}`. Run a real objective from the UI and confirm
    `POST /api/select/stream` reaches `done`. Review the returned comparisons and
    run `POST /api/score` through **Find Earth matches**. Check the score response
-   against the prepared bundle, and record cold download time and peak memory
+   against the prepared bundle, and record scoring time and peak memory
    for a global search in the service metrics. Repeat with Accessibility
    enabled if the production bundle includes the corresponding sidecars.
 

@@ -4,6 +4,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from .remote_terrain import RemoteArray
+
 
 ACCESSIBILITY_CURVES_M = {
     "road_m": (2_000, 22_000),
@@ -189,7 +191,7 @@ def score_candidates(region_ids, earth, mars, *, reference: MethodDReference, we
     Coverage is an aligned mask, or None for a worldwide bundle.
     Optional annotate_rows(entries, positions) adds Earth metadata to returned sites.
     """
-    ids = np.asarray(region_ids, dtype=str)
+    ids = region_ids if isinstance(region_ids, RemoteArray) else np.asarray(region_ids, dtype=str)
     groups = reference.groups
     if set(weights) != {group.name for group in groups}:
         raise ValueError("Method D weights must name every fitted group.")
@@ -210,13 +212,17 @@ def score_candidates(region_ids, earth, mars, *, reference: MethodDReference, we
         target = np.asarray([mars.get(column, np.nan) for column in group.columns], dtype=float)
         if not np.isfinite(target).all():
             raise ValueError(f"{group.name}: Mars target is missing required measurements.")
-        columns = [np.asarray(earth[column], dtype=float) for column in group.columns]
+        columns = [earth[column] for column in group.columns]
+        columns = [column if isinstance(column, RemoteArray) else np.asarray(column, dtype=float)
+                   for column in columns]
         if any(column.shape != ids.shape for column in columns):
             raise ValueError(f"{group.name}: Earth measurements must align with region IDs.")
         for start in range(0, len(ids), 100_000):
             batch = slice(start, start + 100_000)
-            residual = (np.column_stack([column[batch] for column in columns]) - target) / group.tolerances
             eligible_batch = complete[batch]
+            if not eligible_batch.any():
+                continue
+            residual = (np.column_stack([column[batch] for column in columns]) - target) / group.tolerances
             eligible_batch &= np.isfinite(residual).all(axis=1)
             batch_scores = distances[batch]
             batch_scores[eligible_batch] += weight * _group_distance(residual[eligible_batch], group)
@@ -270,22 +276,23 @@ def score_candidates(region_ids, earth, mars, *, reference: MethodDReference, we
         else:
             shortlist.append((group, None))
     entries = [
-        {"region_id": str(ids[row]),
+        {"region_id": str(region_id),
          **({"rank": int(ranks[i]) + 1} if i < len(top) else {}),
          "score": float(distances[row]),
          "group_distances": {name: float(values[i]) for name, values in group_distances.items()},
          "group_contributions": {group.name: float(weight * group_distances[group.name][i])
                                  for group, weight in zip(groups, group_weights)}}
-        for i, row in enumerate(positions)
+        for i, (row, region_id) in enumerate(zip(positions, ids[positions]))
     ]
     if active and entries:
         similarities = 100 * np.exp2(-distances[positions])
-        for entry, local, row, similarity in zip(entries, result_positions, positions, similarities):
-            covered = coverage is None or bool(coverage[row])
+        covered_rows = np.ones(len(positions), dtype=bool) if coverage is None else coverage[positions]
+        resource_values = {name: values[positions] for name, values in resource_distances.items()}
+        for index, (entry, local, similarity, covered) in enumerate(zip(entries, result_positions, similarities, covered_rows)):
             entry.update(similarity_score=float(similarity), accessibility_score=float(resource_scores[local]),
-                         final_score=float(-negative_final[local]), accessibility_covered=covered, resource_distances_m={
-                             resource: float(values[row]) if covered and np.isfinite(values[row]) else None
-                             for resource, values in resource_distances.items()
+                         final_score=float(-negative_final[local]), accessibility_covered=bool(covered), resource_distances_m={
+                             resource: float(values[index]) if covered and np.isfinite(values[index]) else None
+                             for resource, values in resource_values.items()
                          })
         for entry in entries[len(top):]:
             entry.update(similarity_delta=entry["similarity_score"] - entries[0]["similarity_score"],

@@ -33,3 +33,6 @@
 - The Northflank Docker target uses Pinecone Starter `multilingual-e5-large` for both catalog and objective embeddings. Keep the calibrated catalog vectors with their model, catalog digest and threshold. Regenerate them if the source catalog changes.
 - Pinecone enforces its monthly allowance. OpenRouter remains the separate representation dependency with its daily free allowance. Setup and deployment gates are in [the Northflank runbook](docs/northflank.md).
 - Proceed with a Northflank pilot at the calibrated Pinecone threshold of 1.00. Revisit paraphrase coverage after the hosting pilot. Pinecone matched INDUS on seven of eight held-out objectives and returned zero features for the frozen-ground paraphrase, where INDUS selected ground ice and surface temperature.
+
+### 2026-12-21 — Hosted scoring data
+- Read the prepared dataset manifest at startup and terrain array ranges on demand. Leave the revision unset to follow the default branch at each startup. Keep the full global scope for deployment. The raw Starman repository supplies source layers, while the scoring reader needs the prepared manifest and aligned arrays.

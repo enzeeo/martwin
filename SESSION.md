@@ -7,6 +7,11 @@
 - Hosted feature matching uses the same Pinecone model for frozen catalog passages and incoming objectives. The live comparison against INDUS ran on 17 objectives. The user approved using the generated catalog and 1.00 threshold for a hosting pilot, with paraphrase coverage deferred.
 - The 62 backend tests passed. Local ARM64 and AMD64 Northflank images served the selection stream with mocked providers and ran Earth scoring over all 8,806 cells in the Utah fixture. Global bundle memory and live Northflank deployment remain unverified. See [the Northflank runbook](docs/northflank.md).
 
+## Remote scoring reads — 2026-12-21
+- Local on `pinecone-northflank`. The container reads the Hub manifest at startup, then retrieves prepared NPY ranges on demand. A mounted bundle still uses memory mapping. The revision resolves at startup when the deployment leaves it unset.
+- The 62 backend tests include remote and local ranking parity on the same fixture. A live public Hub dataset returned the four bytes requested by the new reader. The full prepared bundle still needs to be published before testing global scoring on Northflank.
+- Recovered the exact 18,333-cell reference plan and input receipt from the private `starman-scoring-benchmark` archive. HF CPU Upgrade job `6b28e4d3b24e6835cb5d2f23` reproduced the 5,854,623-cell Earth Jezero baseline and audited all 1,335 required source tables at the pinned Starman revision. The job stages the rebuilt global arrays in the private `jobs-artifacts` bucket. The private `enzeeoai/martwin-scoring` dataset holds the deployment manifest, and Martwin can read byte ranges directly from the bucket.
+
 ## Martwin ASCII background and demo removal — 2026-11-15
 - Three parallel agents handled background, coordinate/demo cleanup and regression checks in non-overlapping files; root integrated and fixed stale map headings after result invalidation. No worktrees or worker branches created.
 - Added cosmic-background.js and connected it after disabling legacy decorative rendering. Latitude now appears first. Removed replay and reference fixtures/fallback while retaining live requests and explicit imports. Updated frontend README.

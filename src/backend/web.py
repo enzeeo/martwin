@@ -34,10 +34,24 @@ def _terrain_backend(directory: str) -> ScoringBackend:
     return TerrainBackend(Path(directory))
 
 
+@lru_cache(maxsize=1)
+def _hub_terrain_backend(repo: str, revision: str | None) -> ScoringBackend:
+    from .remote_terrain import HubTerrain
+    from .terrain import TerrainBackend
+
+    store = HubTerrain(repo, revision, os.environ.get("HF_TOKEN") or False)
+    backend = TerrainBackend(remote=store)
+    backend.manifest
+    return backend
+
+
 def scoring_backend():
+    if directory := os.environ.get("GUARDIANS_TERRAIN_DIR"):
+        return _terrain_backend(directory)
+    if repo := os.environ.get("MARTWIN_DATA_REPO"):
+        return _hub_terrain_backend(repo, os.environ.get("MARTWIN_DATA_REVISION") or None)
     default = Path(__file__).resolve().parents[2] / "data" / "scoring"
-    directory = os.environ.get("GUARDIANS_TERRAIN_DIR") or (str(default) if (default / "manifest.json").is_file() else None)
-    return _terrain_backend(directory) if directory else None
+    return _terrain_backend(str(default)) if (default / "manifest.json").is_file() else None
 
 
 def prepared_filters(backend):
@@ -172,7 +186,10 @@ def catalog(
         continent_available = getattr(backend, "continent_filter_available", False)
     except (RuntimeError, OSError):
         continent_available = False
-    accessibility_scope = getattr(backend, "accessibility_scope", None)
+    try:
+        accessibility_scope = getattr(backend, "accessibility_scope", None)
+    except (RuntimeError, OSError):
+        accessibility_scope = None
     if accessibility_scope not in ("utah", "global"):
         accessibility_scope = None
     filter_headers, filter_choices = prepared_filters(backend)

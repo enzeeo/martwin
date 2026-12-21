@@ -1,11 +1,15 @@
+import io
 import json
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 
 from .plan import ConfirmedPlan
+from .remote_terrain import HubTerrain
 from .terrain import TerrainBackend
 from .terrain_features import TERRAIN_FEATURES
 
@@ -280,6 +284,74 @@ class TerrainTests(unittest.TestCase):
             self.assertEqual(alternate["elevation_m"], 120)
             self.assertEqual(alternate["latitude"], 0)
             self.assertIn("context", alternate)
+
+            files = {str(file.relative_to(path)): file.read_bytes() for file in path.rglob("*") if file.is_file()}
+            info = SimpleNamespace(sha="fixture-revision",
+                                   siblings=[SimpleNamespace(rfilename=name) for name in files])
+            requests = []
+
+            def open_range(request, timeout):
+                revision, name = request.full_url.split("/resolve/", 1)[1].split("/", 1)
+                self.assertEqual(revision, info.sha)
+                data = files[name]
+                byte_range = request.get_header("Range")
+                requests.append((name, byte_range))
+                if byte_range is None:
+                    self.assertTrue(name.endswith(".json"))
+                    return io.BytesIO(data)
+                first, last = map(int, byte_range.removeprefix("bytes=").split("-"))
+                response = io.BytesIO(data[first:last + 1])
+                response.status = 206
+                response.headers = {"Content-Range": f"bytes {first}-{last}/{len(data)}"}
+                return response
+
+            with patch("huggingface_hub.HfApi.dataset_info", return_value=info), \
+                    patch("src.backend.remote_terrain.build_opener") as opener:
+                opener.return_value.open.side_effect = open_range
+                remote = TerrainBackend(remote=HubTerrain("test/dataset", None, False))
+                self.assertEqual(remote.manifest, backend.manifest)
+                self.assertEqual(requests, [("manifest.json", None)])
+                self.assertEqual(remote.score(plan, plan.weights()), result)
+                self.assertEqual(remote.target_headers(plan.latitude, plan.longitude),
+                                 backend.target_headers(plan.latitude, plan.longitude))
+                filtered = ConfirmedPlan.model_validate(plan.model_dump() | {
+                    "filters": [{"feature_id": "dataset_field", "header": "elev_mean",
+                                 "operator": ">=", "value": 120}],
+                })
+                self.assertEqual(remote.score(filtered, filtered.weights()),
+                                 backend.score(filtered, filtered.weights()))
+                self.assertTrue(all(byte_range for name, byte_range in requests if name.endswith(".npy")))
+
+                response = io.BytesIO()
+                response.status = 200
+                response.headers = {"Content-Length": str(2 * 1024 * 1024)}
+                with patch.object(remote.remote, "_request", return_value=response):
+                    with self.assertRaisesRegex(RuntimeError, "did not serve the requested byte range"):
+                        remote.remote.read_range("earth_ids.npy", 0, 9)
+
+            manifest = json.loads(files["manifest.json"])
+            manifest["bucket_storage"] = {"bucket": "test/private", "prefix": "scoring-v1"}
+            prefix = "scoring-v1/"
+            bucket_files = [SimpleNamespace(path=prefix + name) for name in files]
+            info.siblings = [SimpleNamespace(rfilename="manifest.json")]
+
+            def open_bucket(request, timeout):
+                if request.full_url == "https://huggingface.co/datasets/test/dataset/resolve/fixture-revision/manifest.json":
+                    return io.BytesIO(json.dumps(manifest).encode())
+                resolver = "https://huggingface.co/buckets/test/private/resolve/scoring-v1/"
+                self.assertTrue(request.full_url.startswith(resolver))
+                name = request.full_url.removeprefix(resolver)
+                request.full_url = f"https://huggingface.co/datasets/test/dataset/resolve/{info.sha}/{name}"
+                return open_range(request, timeout)
+
+            with patch("huggingface_hub.HfApi.dataset_info", return_value=info), \
+                    patch("huggingface_hub.HfApi.list_bucket_tree", return_value=bucket_files) as bucket, \
+                    patch("src.backend.remote_terrain.build_opener") as opener:
+                opener.return_value.open.side_effect = open_bucket
+                remote = TerrainBackend(remote=HubTerrain("test/dataset", None, False))
+                self.assertEqual(remote.manifest, manifest)
+                self.assertEqual(remote.score(plan, plan.weights()), result)
+                bucket.assert_called_once_with("test/private", prefix="scoring-v1", recursive=True, token=False)
 
             manifest = json.loads((sidecar / "manifest.json").read_text())
             (sidecar / "manifest.json").write_text(json.dumps(manifest | {"grid_revision": "different"}))

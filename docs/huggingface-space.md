@@ -94,7 +94,7 @@ including visitors:
 | Name | Value |
 |---|---|
 | `OPENROUTER_API_KEY` | Your OpenRouter key |
-| `HF_TOKEN` | A **Read** token from [your token settings](https://huggingface.co/settings/tokens), so the Space can download the private dataset |
+| `HF_TOKEN` | A **Read** token from [your token settings](https://huggingface.co/settings/tokens) with access to the private manifest dataset and its scoring bucket |
 
 Add these with **New variable**. Variables are visible, which is fine for
 these values:
@@ -133,8 +133,9 @@ or any of its branches.
    The status badge says **Building**. Choose **Logs** to watch.
 2. The first build takes about 10–20 minutes. A temporary build step installs
    PyTorch to convert the INDUS encoder to ONNX; the final image doesn't include PyTorch.
-3. Once it's built, the container downloads the scoring data. Look for
-   `Scoring bundle ready.` in the logs, followed by `Uvicorn running`.
+3. Once it's built, the container reads the scoring manifest. Look for
+   `Scoring manifest ready` in the logs, followed by `Uvicorn running`. Scoring
+   reads the needed array ranges from Hugging Face on demand.
 4. The status changes to **Running** and the app appears. Do a full search to
    check it end to end: pick a location, select features, then find Earth matches.
 
@@ -151,9 +152,8 @@ Space restarts by itself.
 | What you see | What to do |
 |---|---|
 | Build fails | Open **Logs** and look at the first red error line. |
-| `has no manifest.json at its root` | The dataset has an extra folder level. Re-upload with `manifest.json` at the top level. |
-| `401` or `Repository Not Found` while downloading | Check that `HF_TOKEN` is set and that `MARTWIN_DATA_REPO` is spelled exactly right. |
+| `has no prepared manifest.json at its root` | Check that the dataset contains a prepared scoring bundle with `manifest.json` at the top level. |
+| Could not read the prepared manifest | Check that `HF_TOKEN` can read the dataset and that `MARTWIN_DATA_REPO` is correct. |
 | Feature selection fails right away | Check the `OPENROUTER_API_KEY` secret and that the key still has credit. |
-| Scoring returns 503 | The scoring data didn't load. Look in the logs for the download step. |
-| First visit after a few days is slow | Free Spaces sleep after about 48 hours without visitors, and waking up means downloading the data again. Upgrading the hardware or adding persistent storage in **Settings** avoids this. |
+| Scoring returns 503 | Check that the prepared dataset is reachable and its arrays support byte-range reads. |
 | Out of memory | Try a larger hardware tier in **Settings**. |

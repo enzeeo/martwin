@@ -1,5 +1,9 @@
 # Errors
 
+## 2026-12-21 — Northflank startup fails before serving HTTP
+- Northflank built the image, then restarted repeatedly because Hugging Face returned 404 for `enzeeoai/martwin-scoring`. Authenticated HF CLI lookup also returned not found, and the dataset was absent from the current account inventory.
+- Both Starman source repositories lack a root `manifest.json`. Verify the intended repository contains a prepared scoring bundle before setting `MARTWIN_DATA_REPO`.
+
 ## 2026-11-15 — Concurrent frontend changes invalidate broad fixture expectations
 - Context: point-detail implementation while another session changed map visibility during selection.
 - Failed: full tools/test_frontend.cjs repeatedly expected the map to be hidden during selection; current selection code preserves it.
