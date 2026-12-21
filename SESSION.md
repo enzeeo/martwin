@@ -10,6 +10,11 @@
 ## Remote scoring reads — 2026-12-21
 - Local on `pinecone-northflank`. The container reads the Hub manifest at startup, then retrieves prepared NPY ranges on demand. A mounted bundle still uses memory mapping. The revision resolves at startup when the deployment leaves it unset.
 - The 62 backend tests include remote and local ranking parity on the same fixture. A live public Hub dataset returned the four bytes requested by the new reader. The full prepared bundle still needs to be published before testing global scoring on Northflank.
+
+## Global Starman recovery — 2026-12-21
+
+- Hugging Face job `6b28e4d3b24e6835cb5d2f23` verified all 5,854,623 Earth candidates and 5,797,982 Mars cells, including global Accessibility and continent data. Both the recovered baseline and final preparation ranked Earth cell `E_2824_03773` first for the frozen Jezero query.
+- The private `enzeeoai/martwin-scoring` manifest points to 707 verified bucket files under `enzeeoai/jobs-artifacts/martwin-global-recovery-228b3b8-v1`. Northflank returned HTTP 200 for the homepage and health probe after deploying the reader. The initial live scoring probe returned HTTP 503, so the follow-up build exposes a sanitized upstream read status for diagnosis.
 - Recovered the exact 18,333-cell reference plan and input receipt from the private `starman-scoring-benchmark` archive. HF CPU Upgrade job `6b28e4d3b24e6835cb5d2f23` reproduced the 5,854,623-cell Earth Jezero baseline and audited all 1,335 required source tables at the pinned Starman revision. The job stages the rebuilt global arrays in the private `jobs-artifacts` bucket. The private `enzeeoai/martwin-scoring` dataset holds the deployment manifest, and Martwin can read byte ranges directly from the bucket.
 
 ## Martwin ASCII background and demo removal — 2026-11-15

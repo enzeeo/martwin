@@ -19,6 +19,7 @@ from . import choose_features, family_phrases, representation_families, select_f
 from .display_catalog import comparison_metadata, metadata
 from .pinecone_embeddings import PineconeEmbeddingError, PineconeQuotaError
 from .plan import ConfirmedPlan, ScoringBackend, catalog_menu, filter_metadata
+from .remote_terrain import HubReadError
 from .representation_selection import choose_representations
 
 app = FastAPI(title="Guardians of a Galaxy")
@@ -212,6 +213,12 @@ def score(plan: ConfirmedPlan):
         return backend.score(plan, plan.weights())
     except ValueError as error:
         raise HTTPException(422, str(error)) from None
+    except HubReadError as error:
+        logger.warning("%s", error)
+        raise HTTPException(
+            503, "The scoring service could not read the Hugging Face dataset.",
+            headers={"X-Martwin-Data-Status": error.reason},
+        ) from None
     except (RuntimeError, OSError):
         raise HTTPException(503, "The scoring service is unavailable. Check the server configuration.") from None
     finally:

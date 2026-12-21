@@ -6,10 +6,17 @@ import json
 import struct
 from contextlib import contextmanager
 from http.client import HTTPException
+from urllib.error import HTTPError
 from urllib.parse import quote, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 import numpy as np
+
+
+class HubReadError(RuntimeError):
+    def __init__(self, message, reason):
+        self.reason = reason
+        super().__init__(message)
 
 
 class HubRedirect(HTTPRedirectHandler):
@@ -72,7 +79,8 @@ class HubTerrain:
             with self._opener.open(request, timeout=30) as response:
                 yield response
         except (OSError, HTTPException) as error:
-            raise RuntimeError(f"Could not read {name} from Hugging Face ({type(error).__name__}).") from None
+            reason = f"http-{error.code}" if isinstance(error, HTTPError) else type(error).__name__
+            raise HubReadError(f"Could not read {name} from Hugging Face ({reason}).", reason) from None
 
     def _read_json(self, name):
         with self._request(name) as response:
@@ -90,9 +98,11 @@ class HubTerrain:
                 # Small files stored directly in Git may be served without ranges.
                 data = response.read(end + 1)[start:]
             else:
-                raise RuntimeError(f"Hugging Face did not serve the requested byte range for {name}.")
+                raise HubReadError(
+                    f"Hugging Face did not serve the requested byte range for {name}.", "range-unavailable"
+                )
             if len(data) != size:
-                raise RuntimeError(f"Incomplete byte range for {name}.")
+                raise HubReadError(f"Incomplete byte range for {name}.", "range-incomplete")
             return data
 
     def load(self, name):
