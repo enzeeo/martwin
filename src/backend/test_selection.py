@@ -29,9 +29,12 @@ class SelectionTests(unittest.TestCase):
         result = choose_representations('Compare landforms', 0, 0, families['comparisons'], {}, generate=generate)
         self.assertEqual([row['header'] for row in result['comparisons']], ['geomorphon_mix', 'tpi_mean'])
 
-    @patch("src.backend.representation_selection.os.environ", {"OPENROUTER_API_KEY": "fixture-key"})
+    @patch("src.backend.representation_selection.os.environ", {
+        "OPENROUTER_API_KEY": "fixture-key",
+        "OPENROUTER_MODEL": "nvidia/nemotron-3-ultra-550b-a55b:free",
+    })
     @patch("src.backend.representation_selection.urlopen")
-    def test_default_model_uses_forced_tool_arguments(self, urlopen):
+    def test_nemotron_override_uses_forced_tool_arguments(self, urlopen):
         arguments = '{"needs":["slope"]}'
         urlopen.return_value = BytesIO(json.dumps({
             "choices": [{"message": {"content": None, "tool_calls": [{
@@ -48,6 +51,24 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(payload["tool_choice"]["function"]["name"], "representation_selection")
         self.assertEqual(payload["tools"][0]["function"]["parameters"], schema)
         self.assertEqual(result, arguments)
+
+    @patch("src.backend.representation_selection.os.environ", {
+        "OPENROUTER_API_KEY": "fixture-key", "MARTWIN_FEATURE_ENCODER": "pinecone",
+    })
+    @patch("src.backend.representation_selection.urlopen")
+    def test_default_model_uses_free_json_schema(self, urlopen):
+        content = '{"needs":["slope"]}'
+        urlopen.return_value = BytesIO(json.dumps({
+            "choices": [{"message": {"content": content}}],
+        }).encode())
+        schema = {"type": "object", "properties": {"needs": {"type": "array"}}}
+
+        result = _generate([{"role": "user", "content": "Compare slope."}], schema, timeout=25)
+
+        payload = json.loads(urlopen.call_args.args[0].data)
+        self.assertEqual(payload["model"], "z-ai/glm-5.3:free")
+        self.assertEqual(payload["response_format"]["json_schema"]["schema"], schema)
+        self.assertEqual(result, content)
 
     def test_nonterrain_comparisons_and_earth_filters_use_separate_menus(self):
         selections = {

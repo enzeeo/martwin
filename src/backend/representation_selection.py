@@ -10,7 +10,8 @@ from .terrain_features import comparison_alternatives
 
 PROMPTS = Path(__file__).with_name("prompts")
 REQUEST_TIMEOUT_SECONDS = 20 * 60
-DEFAULT_OPENROUTER_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
+DEFAULT_OPENROUTER_MODEL = "z-ai/glm-5.3:free"
+NEMOTRON_TOOL_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
 
 
 def _generate(messages, schema, *, timeout):
@@ -22,7 +23,7 @@ def _generate(messages, schema, *, timeout):
         raise RuntimeError("Set OPENROUTER_API_KEY.")
 
     selection_tool = "representation_selection"
-    use_tool = model == DEFAULT_OPENROUTER_MODEL
+    use_tool = model == NEMOTRON_TOOL_MODEL
     payload = {
         "model": model,
         "provider": {"require_parameters": True},

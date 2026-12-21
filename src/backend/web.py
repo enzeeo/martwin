@@ -117,13 +117,6 @@ def selection_error(error):
         if error.code in (404, 503):
             return HTTPException(503, "The configured OpenRouter model has no available endpoint.")
         logger.warning("OpenRouter request failed with status %s", error.code)
-        if error.code == 400 and error.fp is not None:
-            body = error.read(16_384).decode(errors="replace").lower()
-            fields = ("tool_choice", "tools", "response_format", "max_tokens", "temperature",
-                      "context_length", "json_schema", "minitems", "additionalproperties")
-            hints = ", ".join(field for field in fields if field in body)
-            if hints:
-                return HTTPException(502, f"The OpenRouter request failed (HTTP 400, fields: {hints}).")
         return HTTPException(502, f"The OpenRouter request failed (HTTP {error.code}).")
     if isinstance(error, (TimeoutError, URLError)):
         return HTTPException(504, "The selection service timed out or could not connect.")
