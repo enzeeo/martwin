@@ -39,12 +39,18 @@ def openrouter_rate_limit_detail(error):
     if not isinstance(upstream_error, dict):
         return fallback
     metadata = upstream_error.get("metadata")
-    source = metadata.get("limit_source") if isinstance(metadata, dict) else None
-    message = upstream_error.get("message")
-    if source == "openrouter_free_tier_per_minute":
+    if not isinstance(metadata, dict):
+        metadata = {}
+    source = metadata.get("limit_source")
+    message = upstream_error.get("message", "")
+    message = message.lower() if isinstance(message, str) else ""
+    if source == "openrouter_free_tier_daily" or "free-models-per-day" in message:
+        return "OpenRouter has reached its free-model daily limit. Try again after it resets."
+    if source == "openrouter_free_tier_per_minute" or "free-models-per-min" in message:
         return "OpenRouter has reached its free-model per-minute limit. Try again shortly."
+    provider_message = metadata.get("raw", message)
     if source == "upstream_provider_shared_pool" or (
-        isinstance(message, str) and "temporarily rate-limited upstream" in message.lower()
+        isinstance(provider_message, str) and "temporarily rate-limited upstream" in provider_message.lower()
     ):
         return "The provider serving the selected free OpenRouter model is temporarily rate limited."
     return fallback

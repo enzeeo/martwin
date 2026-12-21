@@ -47,17 +47,23 @@ class WebTests(unittest.TestCase):
         self.assertIn("request limit", response.json()["detail"])
         self.assertEqual(next_response.status_code, 200)
 
-    def test_stream_classifies_openrouter_provider_limits(self):
-        body = b'{"error":{"message":"private provider response",'
-        body += b'"metadata":{"limit_source":"upstream_provider_shared_pool"}}}'
-        failure = HTTPError("https://openrouter.ai", 429, "Limited", {}, BytesIO(body))
-        with (patch("src.backend.web.choose_features", return_value=["slope"]),
-              patch("src.backend.web.choose_representations", side_effect=failure)):
-            stream = self.client.post("/api/select/stream", json=self.request)
-        last_event = json.loads(stream.text.splitlines()[-1])
-        self.assertEqual(last_event["status"], 429)
-        self.assertIn("provider serving", last_event["detail"])
-        self.assertNotIn("private provider response", stream.text)
+    def test_stream_classifies_openrouter_rate_limits(self):
+        for metadata, detail in (
+            ({"limit_source": "openrouter_free_tier_daily"}, "daily limit"),
+            ({"limit_source": "openrouter_free_tier_per_minute"}, "per-minute limit"),
+            ({"raw": "private provider response: temporarily rate-limited upstream"}, "provider serving"),
+            ({"limit_source": "private provider response"}, "request limit"),
+        ):
+            body = json.dumps({"error": {"message": "private provider response", "metadata": metadata}})
+            failure = HTTPError("https://openrouter.ai", 429, "Limited", {}, BytesIO(body.encode()))
+            with (self.subTest(metadata=metadata),
+                  patch("src.backend.web.choose_features", return_value=["slope"]),
+                  patch("src.backend.web.choose_representations", side_effect=failure)):
+                stream = self.client.post("/api/select/stream", json=self.request)
+                last_event = json.loads(stream.text.splitlines()[-1])
+                self.assertEqual(last_event["status"], 429)
+                self.assertIn(detail, last_event["detail"])
+                self.assertNotIn("private provider response", stream.text)
 
     def test_pinecone_errors_keep_selection_contracts_and_skip_openrouter(self):
         for error, status in ((PineconeQuotaError, 429), (PineconeEmbeddingError, 503)):
