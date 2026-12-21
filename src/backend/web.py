@@ -28,6 +28,28 @@ scoring_lock = Lock()
 logger = logging.getLogger(__name__)
 
 
+def openrouter_rate_limit_detail(error):
+    fallback = "OpenRouter has reached its request limit. Try again later."
+    with error:
+        try:
+            body = json.loads(error.read(16384))
+        except (ValueError, OSError):
+            return fallback
+    upstream_error = body.get("error") if isinstance(body, dict) else None
+    if not isinstance(upstream_error, dict):
+        return fallback
+    metadata = upstream_error.get("metadata")
+    source = metadata.get("limit_source") if isinstance(metadata, dict) else None
+    message = upstream_error.get("message")
+    if source == "openrouter_free_tier_per_minute":
+        return "OpenRouter has reached its free-model per-minute limit. Try again shortly."
+    if source == "upstream_provider_shared_pool" or (
+        isinstance(message, str) and "temporarily rate-limited upstream" in message.lower()
+    ):
+        return "The provider serving the selected free OpenRouter model is temporarily rate limited."
+    return fallback
+
+
 @lru_cache(maxsize=1)
 def _terrain_backend(directory: str) -> ScoringBackend:
     from .terrain import TerrainBackend
@@ -113,7 +135,7 @@ def selection_error(error):
         return HTTPException(503, "Pinecone feature matching is unavailable. Check the server configuration.")
     if isinstance(error, HTTPError):
         if error.code == 429:
-            return HTTPException(429, "OpenRouter has reached its request limit. Try again later.")
+            return HTTPException(429, openrouter_rate_limit_detail(error))
         if error.code in (404, 503):
             return HTTPException(503, "The configured OpenRouter model has no available endpoint.")
         logger.warning("OpenRouter request failed with status %s", error.code)
