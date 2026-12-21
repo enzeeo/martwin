@@ -36,3 +36,7 @@
 
 ### 2026-12-21 — Hosted scoring data
 - Read the prepared dataset manifest at startup and terrain array ranges on demand. Leave the revision unset to follow the default branch at each startup. Keep the full global scope for deployment. The raw Starman repository supplies source layers, while the scoring reader needs the prepared manifest and aligned arrays.
+
+### 2026-12-21 — Feature review
+- Keep one editor for automatic and manual selection. Show selected features first and collapse filters, accessibility and search settings. Manual selection uses the coordinate catalog without submitting a research question.
+- For a limited local preview, set GUARDIANS_TERRAIN_DIR to data/scoring/accessibility-validation/utah-pilot. It supports relief and slope at the default coordinates. The local global-bundle contains accessibility data only.

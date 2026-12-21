@@ -19,9 +19,6 @@
 .fv-wire.lit{color:#6d7366}
 #liveProgressTitle .fv-ctl{margin-left:18px;color:var(--muted)}
 #liveProgressTitle .fv-ctl:hover{color:var(--mars)}
-#previewStageControls{display:flex;gap:12px;margin-left:18px;font:12px var(--fv-mono);color:var(--muted)}
-#previewStageControls button{color:inherit}
-#previewStageControls button:hover{color:var(--mars)}
 
 /* question */
 .fv-question{margin:0 auto;max-width:1100px;text-align:center;font:400 clamp(18px,2vw,24px)/1.65 var(--fv-mono);letter-spacing:-.01em;color:var(--text);transition:color .4s}
@@ -95,6 +92,8 @@
 .fv-stage.stack .fv-names{bottom:auto;height:240px}
 .fv-stage.stack .fv-box{position:relative;top:auto;left:auto;translate:none;width:100%;height:min(70vh,560px);padding:0 4px 14px}
 .fv-clock{min-height:18px;display:flex;align-items:center;gap:10px;margin:0;padding:14px 0 10px;position:sticky;top:0;z-index:1;background:var(--bg);font:14px var(--fv-mono);color:var(--muted)}
+.fv-clock{flex-wrap:wrap}
+.fv-fact{flex-basis:100%;font:13px/1.5 var(--fv-mono);color:var(--text)}
 .fv-dot{display:inline-block;width:7px;height:7px;background:var(--mars);animation:fvBlink 1s steps(2,start) infinite}
 .fv-dot.done{animation:none;background:var(--earth)}
 .fv-timer{color:var(--fv-dim)}
@@ -116,7 +115,7 @@
 .fv-rtags{display:flex;flex-wrap:wrap;gap:6px}
 /* each candidate is its own box; the box lights while the row steps through it */
 .fv-tok{display:inline-block;padding:2px 10px;line-height:22px;border:1px solid #2e3133;color:#7a7b74;white-space:nowrap;transition:color .25s,background-color .25s,border-color .25s}
-.fv-tok.ping{color:#101214;background:#d7ddb6;border-color:#d7ddb6}
+.fv-tok.ping{color:#101214;background:var(--text);border-color:var(--text)}
 .fv-tok.kept.c{color:#fff;border-color:#fff;background:#1a1a1a}
 .fv-tok.kept.f{color:#fff;border-color:#fff;background:#1a1a1a}
 .fv-tok.cut{color:#46473f;border-color:#222426;text-decoration:line-through}

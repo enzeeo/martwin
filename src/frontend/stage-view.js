@@ -40,17 +40,18 @@
 
   let S = null, toReview = null, timers = new Set(), observer = null;
   const later = (fn, ms) => { const id = setTimeout(() => { timers.delete(id); fn(); }, ms); timers.add(id); return id; };
-  function stopMotion() { for (const id of timers) { clearTimeout(id); clearInterval(id); } timers.clear(); if (S) { S.scanning = false; S.repsWaiting = false; } }
+  function stopMotion() { for (const id of timers) { clearTimeout(id); clearInterval(id); } timers.clear(); if (S) { S.fact?.remove(); S.fact = null; S.scanning = false; S.repsWaiting = false; } }
 
   /* ---------- state ---------- */
-  function begin({ question, lat, lon, sample = false }) {
+  function begin({ question, lat, lon }) {
     stopMotion(); S?.finish?.();
     toReview = null;
-    S = { question: String(question || ''), lat, lon, sample, phase: 'connecting', reached: 0, features: [], hits: [], menu: null,
+    S = { question: String(question || ''), lat, lon, phase: 'connecting', reached: 0, features: [], hits: [], menu: null,
       log: [], logOpen: false, repsPending: false, repsEntered: false, answered: false, replaying: false, groups: null, order: '', t0: performance.now() };
     mount();
     say(`<span class="p">&gt; connecting</span> · ${esc(coords())}`);
     setClock('Connecting', true);
+    if (S.question) startScan();
   }
   const coords = () => {
     const lat = Number(S.lat), lon = Number(S.lon);
@@ -117,7 +118,7 @@
     const host = $('liveStages'), ledger = $('liveSelection');
     if (ledger && host.contains(ledger)) $('stageDeck')?.append(ledger); // keep the ledger when the view is rebuilt
     host.className = 'stage-view fv'; host.replaceChildren();
-    const q = el('p', 'fv-question dim'), target = el('p', 'fv-target', coords() + (S.sample ? ' · sample run, nothing is sent' : ''));
+    const q = el('p', 'fv-question dim'), target = el('p', 'fv-target', coords());
     const stage = el('div', 'fv-stage'), sky = el('div', 'fv-sky'), svg = svgEl('svg'), names = el('div', 'fv-names'), box = el('div', 'fv-box'), pop = el('div', 'fv-pop');
     const log = el('pre', 'fv-log'), reps = el('div', 'fv-reps'), toggle = btn('fv-logtoggle', ''), clock = el('p', 'fv-clock');
     sky.setAttribute('aria-hidden', 'true'); sky.append(svg);
@@ -444,9 +445,28 @@
     // Follow the end of the log while the selection runs.
     if (S.phase === 'reps') { const b = S.p.box; b.scrollTop = b.scrollHeight; }
   }
+  const facts = [
+    'A day on Mars lasts about 24 hours and 39 minutes.',
+    'Sunlight takes about eight minutes to reach Earth.',
+    'Mars has two moons, Phobos and Deimos.',
+    'The Moon shows Earth nearly the same face as it orbits.',
+    'A year on Mars lasts about 687 Earth days.',
+    'Earth’s oceans cover about 71% of its surface.'
+  ];
   function setClock(message, live) {
     const clock = S.p.clock; clock.replaceChildren(el('span', live ? 'fv-dot' : 'fv-dot done'), el('span', '', message));
     clearInterval(S.clockId);
+    if (live && !S.fact) {
+      S.fact = el('span', 'fv-fact', facts[0]);
+      let index = 0;
+      S.factId = setInterval(() => {
+        index = (index + 1) % facts.length;
+        S.fact.textContent = facts[index];
+      }, 10000);
+      timers.add(S.factId);
+    }
+    if (live) clock.append(S.fact);
+    else { clearInterval(S.factId); S.fact = null; }
     if (live && !reduced()) {
       const t = el('span', 'fv-timer'), tick = () => { t.textContent = ((performance.now() - S.t0) / 1000).toFixed(1).padStart(4, '0') + 's'; };
       tick(); S.clockId = setInterval(tick, 100); timers.add(S.clockId); clock.append(t);

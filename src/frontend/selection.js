@@ -1,6 +1,6 @@
 (() => {
   const form = $('searchForm');
-  let pending, scoreRequest, menu, uplinkAnimation, previewTimer;
+  let pending, scoreRequest, menu, uplinkAnimation;
   let plan = { comparisons: [], filters: [], input: undefined };
   let recordedTrace = [], families = { comparisons: [], filters: [] };
   const friendly = item => item.label || item.description || item.header?.replaceAll('_', ' ') || item.feature_id?.replaceAll('_', ' ');
@@ -38,24 +38,25 @@
   const reviewReady = () => StageView.setReview(() => slideToReview(), plane => slideToStages(plane));
   cancelRun = function (message = true) {
     stopSlide();
-    uplinkAnimation?.cancel(); clearTimeout(previewTimer);
+    uplinkAnimation?.cancel();
     StageView.stop();
     if (pending) { pending.abort(); pending = undefined; }
     if (scoreRequest) { scoreRequest.abort(); scoreRequest = undefined; $('liveSelection').querySelectorAll('button, input, select').forEach(node => { node.disabled = false; }); $('continents').querySelectorAll('input').forEach(node => { node.disabled = !menu?.continent_filter?.available; }); }
-    $('nativeContext')?.remove();
     $('runScore').disabled = false;
     $('liveProgress').hidden = true;
     $('liveProgressStatus').textContent = '';
     $('liveSelection').hidden = true;
     if (mode === 'live') clearResults();
-    $('searchButton').disabled = false;
+    $('manualFeatures').disabled = false; $('searchButton').disabled = false;
     $('cancel').hidden = true;
     if (message) setStatus('Stopped waiting for the selection.');
   };
-  async function loadMenu(input) {
-    const response = await fetch(`/api/catalog?latitude=${input.lat}&longitude=${input.lon}`);
+  async function loadMenu(input, signal) {
+    const response = await fetch(`/api/catalog?latitude=${input.lat}&longitude=${input.lon}`, { signal });
     if (!response.ok) throw Error('Could not load the feature catalog.');
-    menu = await response.json();
+    const catalog = await response.json();
+    if (signal.aborted) return;
+    menu = catalog;
     const available = menu.continent_filter?.available === true; $('continents').querySelectorAll('input').forEach(input => { input.disabled = !available; }); $('continentStatus').textContent = available ? '' : 'Continent masks are unavailable; continent filtering will not be applied.';
   }
   const accessibilityResources = () => [...$('accessibilityResources').querySelectorAll('input:checked')].map(input => input.value);
@@ -69,11 +70,11 @@
     const available = menu?.accessibility?.available === true, section = $('accessibility'), weight = Number($('accessibilityWeight').value);
     section.hidden = !available;
     if (!available) return;
+    $('accessSummary').textContent = weight ? `${weight}%` : '';
     $('accessibilityWeightText').textContent = `${weight}%`;
   }
   function invalidateResults() {
-    $('nativeContext')?.remove();
-    if (mode === 'live') { clearResults(); $('scoreResult').hidden = true; $('scoreStatus').textContent = 'Plan changed. Select Find Earth matches to update results.'; }
+    if (mode === 'live') { clearResults(); $('scoreStatus').textContent = 'Plan changed. Select Find Earth matches to update results.'; }
   }
   function balanceWeights(edited) {
     const items = plan.comparisons.filter(item => item.score_available);
@@ -102,7 +103,7 @@
      ‹ name › cycler over its feature's catalog options, an ASCII weight bar that
      works as a slider, a typed percent, details and remove. Weights always
      rebalance to 100 with balanceWeights. */
-  const CELLS = 26, EIGHTHS = ' ▏▎▍▌▋▊▉', pad2 = n => String(n).padStart(2, '0'), clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const pad2 = n => String(n).padStart(2, '0'), clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
   const NUMERIC = ['continuous', 'fraction', 'percentage', 'ordinal', 'count', 'coordinate'];
   let weightViews = [], pop;
   const pct = item => Number.isFinite(item.weight) ? Math.round(item.weight * 100) : 0;
@@ -124,10 +125,6 @@
     return out;
   }
   const groupTotal = group => group.items.reduce((sum, item) => sum + (item.score_available ? pct(item) : 0), 0);
-  function barText(w) {
-    const filled = clamp(w, 0, 100) / 100 * CELLS, full = Math.floor(filled), part = Math.round((filled - full) * 8);
-    return ['█'.repeat(full) + (part ? EIGHTHS[part] : ''), '·'.repeat(Math.max(0, CELLS - full - (part ? 1 : 0)))];
-  }
   function skyGroups() {
     const cs = groupsOf('comparison'), fs = groupsOf('filter');
     return [
@@ -184,7 +181,7 @@
   function featHead(kind, group, n) {
     const info = featureInfo(kind, group.id), label = featureLabel(kind, group.id), head = el('div', undefined, 'rv-head');
     const total = el('span', '', 'rv-total'); if (kind === 'comparison') total.dataset.total = group.id;
-    const remove = button('×', 'rv-x', `Remove feature ${label}`); remove.dataset.key = `xf:${kind}:${group.id}`;
+    const remove = button('Remove', 'rv-x', `Remove feature ${label}`); remove.dataset.key = `xf:${kind}:${group.id}`;
     remove.onclick = () => {
       if (kind === 'comparison') { plan.comparisons = plan.comparisons.filter(item => item.feature_id !== group.id); balanceWeights(); }
       else plan.filters = plan.filters.filter(item => item.feature_id !== group.id);
@@ -192,6 +189,7 @@
     };
     head.append(el('span', pad2(n), 'rv-n'), el('span', kind === 'comparison' ? '✦' : '·', 'rv-star'), el('span', label, 'rv-name'), total,
       el('span', info.phrase ? `from “${info.phrase}”` : info.feature_id ? 'inferred from context' : 'added in review', 'rv-from'), remove);
+    if (group.items.length === 1) remove.hidden = true;
     return head;
   }
   const canPickComparison = (option, items, replacing) => option.score_available && !items.some(item =>
@@ -214,13 +212,14 @@
       text: friendly(o), title: o.header, kept: used.has(o.header),
       disabled: !canPick(o), pick: () => swap(o),
     })), options.length > 8));
-    wrap.append(prev, name, next);
+    if (options.length > 1) wrap.append(prev, name, next);
+    else wrap.append(el('span', label, 'rv-fixed'));
     if (kind === 'comparison' && (item.caution || /proxy/i.test(item.scoring_status || ''))) wrap.append(el('span', 'proxy', 'rv-tag'));
     return wrap;
   }
   function addRepButton(kind, group, free, add) {
     const wrap = el('div', undefined, 'rv-add');
-    const b = button(`+ ${kind === 'comparison' ? 'representation' : 'condition'} (${free.length} more)`, 'rv-add-btn rv-add-rep');
+    const b = button(`+ ${kind === 'comparison' ? 'measurement' : 'condition'} (${free.length} more)`, 'rv-add-btn rv-add-rep');
     b.dataset.key = `ar:${kind}:${group.id}`; b.setAttribute('aria-haspopup', 'dialog');
     b.onclick = () => openPop(wrap, b, node => optionButtons(node, free.map(o => ({ text: friendly(o), title: o.header, pick: () => add(o) })), free.length > 8));
     wrap.append(b); return wrap;
@@ -244,7 +243,7 @@
       remove.onclick = () => { plan.comparisons = plan.comparisons.filter(entry => entry !== item); balanceWeights(); changed(); renderPlan(); $('toggleFamily').focus(); };
       row.append(el('span'), cycler('comparison', item, options, used, swap));
       if (item.score_available) {
-        const bar = el('span', undefined, 'rv-bar'), fill = el('span', undefined, 'rv-fill'), rest = el('span', undefined, 'rv-rest'); bar.append(fill, rest);
+        const bar = el('span', undefined, 'rv-bar');
         bar.tabIndex = 0; bar.dataset.key = 'w:' + key;
         for (const [name, value] of [['role', 'slider'], ['aria-label', `Weight bar for ${friendly(item)}`], ['aria-valuemin', '1'], ['aria-valuemax', '100']]) bar.setAttribute(name, value);
         const set = value => { item.weight = clamp(Math.round(value), 1, 100) / 100; balanceWeights(item); refreshWeights(); };
@@ -267,9 +266,11 @@
         num.setAttribute('aria-label', `Weight for ${friendly(item)}`); num.dataset.key = 'n:' + key;
         num.oninput = () => { item.weight = Number(num.value) / 100; refreshWeights(); changed(); };
         num.onchange = () => { balanceWeights(item); refreshWeights(); };
-        weightViews.push({ item, bar, fill, rest, num });
-        row.append(bar, num);
-      } else row.append(el('span', 'context only · no scoring data', 'rv-context'), el('span'));
+        weightViews.push({ item, bar, num });
+        const weight = el('div', undefined, 'rv-weight');
+        weight.append(el('span', 'Importance'), bar, num, el('span', '%'));
+        row.append(weight);
+      } else row.append(el('span', 'context only · no scoring data', 'rv-context'));
       row.append(details.button, remove, details.body); list.append(row);
     }
     li.append(list);
@@ -331,15 +332,15 @@
   function refreshWeights() {
     const items = scorable(), many = items.length > 1;
     for (const view of weightViews) {
-      const w = pct(view.item), [filled, rest] = barText(w);
-      view.fill.textContent = filled; view.rest.textContent = rest;
+      const w = pct(view.item);
+      view.bar.style.setProperty('--weight', `${clamp(w, 0, 100)}%`);
       view.bar.setAttribute('aria-valuenow', String(w)); view.bar.setAttribute('aria-valuetext', `${w} percent`); view.bar.setAttribute('aria-disabled', String(!many));
       if (document.activeElement !== view.num) view.num.value = Number.isFinite(view.item.weight) ? String(w) : '';
     }
     const groups = groupsOf('comparison');
-    for (const group of groups) { const node = $('comparisons').querySelector(`[data-total="${CSS.escape(group.id)}"]`); if (node) node.textContent = group.items.some(item => item.score_available) ? `Σ ${groupTotal(group)}` : ''; }
+    for (const group of groups) { const node = $('comparisons').querySelector(`[data-total="${CSS.escape(group.id)}"]`); if (node) node.textContent = group.items.length > 1 && group.items.some(item => item.score_available) ? `${groupTotal(group)}%` : ''; }
     const sum = items.reduce((total, item) => total + pct(item), 0);
-    $('weightSum').textContent = items.length ? `Σ ${sum}` : ''; $('weightSum').classList.toggle('bad', items.length > 0 && sum !== 100);
+    $('weightSum').textContent = items.length ? `${sum}% total` : ''; $('weightSum').classList.toggle('bad', items.length > 0 && sum !== 100);
     $('liveSelection').classList.toggle('rv-ready', items.length > 0 && sum === 100 && plan.comparisons.every(item => item.score_available));
     StageView.review(skyGroups()); renderSentence();
   }
@@ -361,6 +362,7 @@
     if (!groups.length) line().append('Add a feature to compare, then search');
     else { const row = line('Find Earth cells like'); for (const group of groups) row.append(el('b', `✦ ${group.label.toLowerCase()} ${group.total}`, 'c rv-item')); }
     const active = plan.filters.filter(item => item.operator);
+    $('filterCount').textContent = active.length ? `${active.length} active` : '';
     const row = line('where');
     if (active.length) for (const item of active) row.append(el('b', `◇ ${conditionText(item)}`, 'f rv-item'));
     else row.append(el('span', 'no active Earth filters', 'rv-none-yet'));
@@ -372,7 +374,6 @@
     comparisons.replaceChildren(); filters.replaceChildren();
     if (!cgroups.length) comparisons.append(el('li', 'Add a feature to compare.', 'rv-empty'));
     cgroups.forEach((group, i) => comparisons.append(comparisonBlock(group, i + 1)));
-    if (!fgroups.length) filters.append(el('li', 'No Earth filter fields selected.', 'rv-empty'));
     fgroups.forEach((group, i) => filters.append(filterBlock(group, cgroups.length + i + 1)));
     renderFeatureOptions(); renderFilterOptions();
     renderAccessibility();
@@ -446,9 +447,7 @@
     for (const panel of ['familyMenu', 'filterMenu']) if (!$(panel).hidden) { event.preventDefault(); closeMenu(panel); }
   });
   $('runScore').onclick = async () => {
-    const status = $('scoreStatus'), output = $('scoreResult');
-    output.hidden = true; output.textContent = '';
-    $('nativeContext')?.remove();
+    const status = $('scoreStatus');
     const comparisons = plan.comparisons;
     if (comparisons.some(item => !item.score_available)) { status.textContent = 'Remove unavailable context-only representations before scoring.'; return; }
     if (!comparisons.length) { status.textContent = 'Add at least one scorable comparison before scoring.'; return; }
@@ -474,21 +473,7 @@
       const data = await response.json();
       if (scoreRequest !== request) return;
       if (!response.ok) throw Error(Array.isArray(data.detail) ? data.detail.map(d => d.msg).join(' ') : data.detail || 'Scoring could not be completed.');
-      output.textContent = JSON.stringify(data, null, 2); output.hidden = false;
       status.textContent = 'Scoring complete.';
-      $('nativeContext')?.remove();
-      const context = el('details'); context.id = 'nativeContext';
-      context.append(el('summary', 'Native measurements · context only'));
-      for (const [name, values] of [['Mars target', data.mars_context || {}], ...(data.ranked || []).map(row => [row.region_id, row.context || {}])]) {
-        const site = el('details'); site.append(el('summary', name));
-        const list = el('dl');
-        for (const [header, value] of Object.entries(values)) {
-          const field = data.context_metadata?.[header] || {};
-          list.append(el('dt', field.label || header), el('dd', `${typeof value === 'number' ? Number(value.toPrecision(6)) : value}${field.unit ? ' ' + field.unit : ''}`));
-        }
-        site.append(list); context.append(site);
-      }
-      output.before(context);
       if (Array.isArray(data.ranked)) {
         mode = 'live'; recorded = { run_id: 'live Method D', revision: data.reference_id || 'not supplied' };
         const location = (row, index) => ({ name: row.region_id, region_id: row.region_id, lat: row.latitude, lon: row.longitude, score: row.score, similarity_score: row.similarity_score, accessibility_score: row.accessibility_score, final_score: row.final_score, resource_distances_m: row.resource_distances_m, accessibility_covered: row.accessibility_covered, resource_edge_flags: row.resource_edge_flags, elevation_m: row.elevation_m, rank: row.rank, marker: index + 1, group_distances: row.group_distances, group_contributions: row.group_contributions, environment: 'unspecified' });
@@ -586,140 +571,64 @@
     connectDiagram(canvas);
   }
   const stageNames = [['features', 'Select features'], ['representations', 'Choose representations']];
-  const sampleStages = ['connecting', 'features', 'representations', 'review', 'results'];
-  let sampleStageIndex = 1;
-  function updateSampleStageControls() {
-    $('previewStagePrevious').disabled = sampleStageIndex === 0;
-    $('previewStageNext').disabled = sampleStageIndex === sampleStages.length - 1;
-  }
-  $('previewStagePrevious').onclick = () => { sampleStageIndex--; previewStage(sampleStages[sampleStageIndex]); updateSampleStageControls(); };
-  $('previewStageNext').onclick = () => { sampleStageIndex++; previewStage(sampleStages[sampleStageIndex]); updateSampleStageControls(); };
   function showStage(stage) {
     const index = stageNames.findIndex(([id]) => id === stage);
     renderDiagram(stage);
     $('liveProgressStatus').textContent = index >= 0 ? stageNames[index][1] + '…' : '';
   }
-  const previewFamilies = { comparisons: [
-    { feature_id: 'terrain', label: 'Terrain shape', phrase: 'field-testing', description: 'Slope, relief and roughness inside one 5 km cell.' },
-    { feature_id: 'surface', label: 'Surface properties', phrase: 'subsurface ice', description: 'Near-surface ice and surface reflectance, with caveats about differing sources.' }
-  ], filters: [{ feature_id: 'climate', label: 'Climate', description: 'Earth-only temperature and moisture climatology.' }] };
-  const previewComparisons = [
-    { feature_id: 'terrain', header: 'slope', label: 'Mean terrain slope', unit: '°', score_available: true, weight: .6 },
-    { feature_id: 'surface', header: 'albedo', label: 'Surface albedo', score_available: true, weight: .4 }
-  ];
-  const previewFilters = [{ feature_id: 'climate', header: 'temperature', label: 'Mean temperature', unit: '°C', data_type: 'continuous', filter_available: true }];
-  // Well-known Mars analog field sites; ranks and distances are made up for the preview.
-  const previewMenu = { comparisons: [
-    { feature_id: 'terrain', options: [['slope', 'Mean terrain slope'], ['slope_p90', '90th percentile slope'], ['slope_frac_gt_5', 'Area steeper than 5°'], ['relief', 'Local relief'], ['tri_p50', 'Median terrain ruggedness']].map(([header, label]) => ({ header, label })) },
-    { feature_id: 'surface', options: [['albedo', 'Surface albedo'], ['ice_frac', 'Ice coverage'], ['ti_pct', 'Thermal inertia percentile']].map(([header, label]) => ({ header, label })) },
-    // Not chosen in the sample run; they show up under + add feature in the review preview.
-    { feature_id: 'wind', description: 'Near-surface wind speed statistics.', options: [['wind_mean_ms', 'Mean wind speed'], ['wind_max_ms', 'Maximum wind speed']].map(([header, label]) => ({ header, label })) },
-    { feature_id: 'dunes', description: 'Dune coverage and distance to dune fields.', options: [['dune_frac', 'Dune coverage'], ['dist_dune_km', 'Distance to dunes']].map(([header, label]) => ({ header, label })) },
-    { feature_id: 'surface_temperature', description: 'Surface temperature range across the day and year.', options: [['tsurf_min_K', 'Minimum surface temperature'], ['tsurf_diurnal_K', 'Daily temperature swing']].map(([header, label]) => ({ header, label })) }
-  ], filters: [
-    { feature_id: 'climate', options: [['temperature', 'Mean temperature'], ['tsurf_min_K', 'Minimum surface temperature'], ['h2o_col', 'Column water vapour']].map(([header, label]) => ({ header, label })) }
-  ] };
-  const previewAnswer = () => ({
-    comparisons: previewComparisons.map(item => ({ ...item, reason: 'Sample reason: the statistic that most directly addresses the stated need.' })),
-    filters: previewFilters.map(item => ({ ...item, reason: 'Sample reason: an Earth-only constraint named in the question.' }))
-  });
-  const previewMatches = [
-    ['sample_atacama_yungay', -24.08, -70.02, 3, 'Atacama Desert, Yungay'],
-    ['sample_dry_valleys', -77.47, 161.77, 186, 'McMurdo Dry Valleys'],
-    ['sample_haughton_crater', 75.38, -89.68, 210, 'Haughton crater, Devon Island'],
-    ['sample_rio_tinto', 37.72, -6.56, 290, 'Río Tinto'],
-    ['sample_utah_mdrs', 38.41, -110.79, 1390, 'San Rafael Swell, Utah'],
-  ];
-  function previewResults() {
-    mode = 'live'; recorded = { run_id: 'stage preview', revision: 'sample data' };
-    locations = previewMatches.map(([id, lat, lon, elevation_m, name], index) => ({
-      name, region_id: id, lat, lon, elevation_m, rank: index + 1, marker: index + 1, environment: 'unspecified',
-      score: Number((0.12 + index * 0.07).toFixed(4)),
-      group_distances: { slope: Number((0.08 + index * 0.05).toFixed(4)), albedo: Number((0.15 + index * 0.04).toFixed(4)) },
-      group_contributions: { slope: 0.6, albedo: 0.4 },
-    }));
-    window.resultFeatureLabels = { slope: 'Mean terrain slope', albedo: 'Surface albedo' };
-    selectedId = null; renderLocations();
-    setPlanet('earth');
-    $('listHeading').textContent = 'Ranked Earth locations';
-    $('listDescription').textContent = 'Sample matches for previewing the layout. No scoring was run.';
-    $('mapStatus').textContent = `Sample data · ${locations.length} example analog sites, not real scores`;
-    fitAsciiEarth(locations);
-  }
-  function previewStage(stage) {
-    clearTimeout(previewTimer);
-    if (mode === 'live' && stage !== 'results') clearResults();
-    const reviewed = stage === 'review' || stage === 'results';
-    families = stage === 'connecting' || stage === 'features' ? { comparisons: [], filters: [] } : previewFamilies;
-    if (reviewed) {
-      // The sample run, already decided, so Features and Representations stay one tab away.
-      StageView.begin({ question: $('objective').value, lat: $('latitude').value, lon: $('longitude').value, sample: true });
-      StageView.setCatalog(previewMenu); StageView.show('representations', previewFamilies); StageView.settle(previewAnswer()); reviewReady();
-      slideToReview();
-    } else { stopSlide(); $('liveProgress').hidden = false; $('liveSelection').hidden = true; }
-    if (reviewed) {
-      menu = { comparisons: previewMenu.comparisons.map(f => ({ ...f, options: f.options.map(o => ({ ...o, score_available: true })) })), filters: previewMenu.filters.map(f => ({ ...f, options: f.options.map(o => ({ ...o, data_type: 'continuous', filter_available: true })) })), dataset_fields: [], continent_filter: { available: false }, accessibility: { available: true, scope: 'sample' } };
-      plan = { comparisons: previewComparisons.map(item => ({ ...item })), filters: previewFilters.map(item => ({ ...item })) };
-      renderPlan(); renderDiagram('review');
-      $('selectionTarget').textContent = '18.4446° N / 77.4509° E · Sample research question';
-      $('recordedTrace').replaceChildren($('reviewDiagram').cloneNode(true));
-      $('recordedTrace').firstChild.removeAttribute('id'); $('recordedTrace').firstChild.hidden = false;
-      $('traceDisclosure').open = false;
-      $('scoreStatus').textContent = 'Preview only · scoring is disabled.';
-      $('runScore').disabled = true;
-      if (stage === 'results') { previewResults(); $('scoreStatus').textContent = 'Preview only · sample matches shown on the map below.'; }
-    } else {
-      $('runScore').disabled = false;
-      StageView.begin({ question: $('objective').value, lat: $('latitude').value, lon: $('longitude').value, sample: true });
-      if (stage === 'representations') {
-        StageView.setCatalog(previewMenu);
-        previewTimer = setTimeout(() => StageView.resolve(previewAnswer()), 9000); // sample answer, replayed
-      }
-      showStage(stage === 'connecting' ? '' : stage);
-      $('liveProgressStatus').textContent = stage === 'connecting' ? 'Connecting…' : stageNames.find(([id]) => id === stage)[1] + '…';
-    }
-  }
-  $('testLoading').onclick = () => {
-    cancelRun(false);
-    sampleStageIndex = 1; $('previewStageControls').hidden = false; updateSampleStageControls();
-    previewStage('features');
-    $('liveProgress').scrollIntoView({ behavior: 'instant', block: 'start' });
-    setStatus('Stage preview: no search was sent.');
-  };
   form.onsubmit = async event => {
     event.preventDefault();
-    $('previewStageControls').hidden = true;
+    const manual = event.submitter === $('manualFeatures');
     let input;
-    try { input = readInputs(); } catch (error) { setStatus(error.message, true); return; }
+    try { input = readInputs(manual); } catch (error) { setStatus(error.message, true); return; }
     cancelRun(false);
     const selectedTarget = MARS_TARGETS.find(site => Math.abs(site.lat - input.lat) < 0.00001 && Math.abs(site.lon - input.lon) < 0.00001);
     updateTarget(input.lat, input.lon, selectedTarget?.name ?? 'Custom Mars target');
     if (mode !== 'empty') clearResults();
-    $('liveProgress').hidden = false;
+    for (const section of $('liveSelection').querySelectorAll('.rv-optional')) section.open = false;
+    $('manualFeatures').disabled = true;
     $('searchButton').disabled = true; $('cancel').hidden = false;
-    families = { comparisons: [], filters: [] }; recordedTrace = []; plan = { comparisons: [], filters: [], input: undefined }; $('recordedTrace').replaceChildren(); $('traceDisclosure').open = false; StageView.begin({ question: input.objective, lat: input.lat, lon: input.lon }); showStage(''); $('liveProgressStatus').textContent = 'Connecting…';
-    const progressTitle = $('liveProgressTitle');
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      progressTitle.focus();
-    } else {
-      progressTitle.focus({ preventScroll: true });
-      uplinkAnimation = $('uplinkPacket').animate([
-        { left: '0', opacity: 1 },
-        { left: 'calc(100% - 7px)', opacity: 1, offset: 0.82 },
-        { left: 'calc(100% - 7px)', opacity: 0, transform: 'translateY(10px)' }
-      ], { duration: 520, easing: 'linear' });
-      uplinkAnimation.onfinish = () => {
-        if (document.activeElement === progressTitle && !$('liveProgress').hidden) {
-          StageView.reveal(); // slide down to the question and the log
-        }
-      };
-    }
-    setStatus('Selecting features and representations…');
+    families = { comparisons: [], filters: [] }; recordedTrace = []; plan = { comparisons: [], filters: [], input: undefined }; $('recordedTrace').replaceChildren(); $('traceDisclosure').open = false;
     const request = new AbortController(); pending = request;
-    // The catalog lists every candidate representation; load it alongside the stream.
-    const menuLoad = loadMenu(input);
-    menuLoad.then(() => { if (pending === request) StageView.setCatalog(menu); }, () => {});
     try {
+      if (manual) {
+        setStatus('Loading features…');
+        await loadMenu(input, request.signal);
+        if (pending !== request) return;
+        plan.input = input;
+        $('scoreStatus').textContent = '';
+        $('selectionTarget').textContent = `${input.lat}° N / ${input.lon}° E`;
+        // Automatic review moves the editor inside the progress panel.
+        $('stageDeck').append($('liveSelection'));
+        $('liveSelection').hidden = false;
+        renderPlan();
+        $('toggleFamily').focus({ preventScroll: true });
+        $('liveSelection').scrollIntoView({ block: 'start' });
+        setStatus('Choose features below.');
+        return;
+      }
+      $('liveProgress').hidden = false;
+      StageView.begin({ question: input.objective, lat: input.lat, lon: input.lon }); showStage(''); $('liveProgressStatus').textContent = 'Connecting…';
+      const progressTitle = $('liveProgressTitle');
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        progressTitle.focus();
+      } else {
+        progressTitle.focus({ preventScroll: true });
+        uplinkAnimation = $('uplinkPacket').animate([
+          { left: '0', opacity: 1 },
+          { left: 'calc(100% - 7px)', opacity: 1, offset: 0.82 },
+          { left: 'calc(100% - 7px)', opacity: 0, transform: 'translateY(10px)' }
+        ], { duration: 520, easing: 'linear' });
+        uplinkAnimation.onfinish = () => {
+          if (document.activeElement === progressTitle && !$('liveProgress').hidden) {
+            StageView.reveal(); // slide down to the question and the log
+          }
+        };
+      }
+      setStatus('Selecting features and representations…');
+      // The catalog lists every candidate representation; load it alongside the stream.
+      const menuLoad = loadMenu(input, request.signal);
+      menuLoad.then(() => { if (pending === request) StageView.setCatalog(menu); }, () => {});
       const response = await fetch('/api/select/stream', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: request.signal,
         body: JSON.stringify({ longitude: input.lon, latitude: input.lat, objective: input.objective }) });
       if (!response.ok) { const data = await response.json(); throw Error(data.detail || 'Selection could not be completed.'); }
@@ -745,15 +654,15 @@
       // Replay the model's choices in the order it wrote them, then review.
       await StageView.resolve(result); if (pending !== request) return;
       plan = { input, comparisons: result.comparisons.map(item => ({ ...item, weight: item.weight })), filters: result.filters };
-      balanceWeights(); renderPlan(); renderDiagram('review', true); $('scoreResult').textContent = ''; $('scoreResult').hidden = true; $('scoreStatus').textContent = '';
+      balanceWeights(); renderPlan(); renderDiagram('review', true); $('scoreStatus').textContent = '';
       $('selectionTarget').textContent = `${input.lat}° N / ${input.lon}° E · ${input.objective}`;
       $('liveProgressStatus').textContent = 'Selection complete · review and edit your plan below.';
       const traceDetails = $('recordedTrace'); const originalDiagram = $('reviewDiagram').cloneNode(true); originalDiagram.removeAttribute('id'); originalDiagram.hidden = false; originalDiagram.querySelectorAll('.event-reveal').forEach(node => node.classList.remove('event-reveal')); const rawTrace = el('details'); rawTrace.append(el('summary', 'Raw trace'), el('pre', JSON.stringify(recordedTrace, null, 2), 'trace-record')); traceDetails.replaceChildren(originalDiagram, rawTrace);
       reviewReady(); slideToReview(); $('selectionTitle').focus({ preventScroll: true }); setStatus('Selection complete.');
     } catch (error) {
-      if (pending === request) { renderDiagram('stopped'); $('liveProgressStatus').textContent = error.message || 'Could not reach the selection service.'; setStatus(error.message, true); }
+      if (pending === request) { if (!manual) renderDiagram('stopped'); $('liveProgressStatus').textContent = error.message || 'Could not reach the selection service.'; setStatus(error.message, true); }
     } finally {
-      if (pending === request) { pending = undefined; $('searchButton').disabled = false; $('cancel').hidden = true; }
+      if (pending === request) { pending = undefined; $('manualFeatures').disabled = false; $('searchButton').disabled = false; $('cancel').hidden = true; }
     }
   };
   for (const id of ['latitude', 'longitude', 'objective']) {
