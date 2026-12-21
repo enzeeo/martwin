@@ -70,8 +70,6 @@
     section.hidden = !available;
     if (!available) return;
     $('accessibilityWeightText').textContent = `${weight}%`;
-    const scope = menu.accessibility.scope === 'utah' ? 'Utah pilot. Sites outside coverage get zero Accessibility points. Edge flags mark distances near the extract boundary.' : 'Worldwide mapped coverage.';
-    $('accessibilityHelp').textContent = `Straight-line distance to mapped resources. Resources share this weight equally. ${scope}`;
   }
   function invalidateResults() {
     $('nativeContext')?.remove();
@@ -196,10 +194,16 @@
       el('span', info.phrase ? `from “${info.phrase}”` : info.feature_id ? 'inferred from context' : 'added in review', 'rv-from'), remove);
     return head;
   }
-  // ‹ name › steps through the feature's options that are not already in use.
+  const canPickComparison = (option, items, replacing) => option.score_available && !items.some(item =>
+    item !== replacing && (item.header === option.header || option.alternatives?.includes(item.header)));
+
+  // ‹ name › steps through the feature's available options.
   function cycler(kind, item, options, used, swap) {
     const label = friendly(item), wrap = el('div', undefined, 'rv-cycler'), key = repKey(kind, item);
-    const usable = options.filter(o => o.header === item.header || (!used.has(o.header) && (kind === 'filter' || o.score_available)));
+    const canPick = option => kind === 'comparison'
+      ? canPickComparison(option, plan.comparisons, item)
+      : option.header === item.header || !used.has(option.header);
+    const usable = options.filter(o => o.header === item.header || canPick(o));
     const at = usable.findIndex(o => o.header === item.header), others = usable.some(o => o.header !== item.header);
     const step = d => swap(usable[at < 0 ? (d > 0 ? 0 : usable.length - 1) : (at + d + usable.length) % usable.length]);
     const prev = button('‹', 'rv-step', `Previous representation for ${label}`), next = button('›', 'rv-step', `Next representation for ${label}`);
@@ -208,7 +212,7 @@
     const name = button(label, 'rv-rep-name', `${label}: change representation`); name.title = item.header; name.dataset.key = 'rn:' + key; name.setAttribute('aria-haspopup', 'dialog');
     name.onclick = () => openPop(wrap.parentNode, name, node => optionButtons(node, options.map(o => ({
       text: friendly(o), title: o.header, kept: used.has(o.header),
-      disabled: (used.has(o.header) && o.header !== item.header) || (kind === 'comparison' && !o.score_available), pick: () => swap(o),
+      disabled: !canPick(o), pick: () => swap(o),
     })), options.length > 8));
     wrap.append(prev, name, next);
     if (kind === 'comparison' && (item.caution || /proxy/i.test(item.scoring_status || ''))) wrap.append(el('span', 'proxy', 'rv-tag'));
@@ -269,7 +273,7 @@
       row.append(details.button, remove, details.body); list.append(row);
     }
     li.append(list);
-    const free = options.filter(o => !used.has(o.header) && o.score_available);
+    const free = options.filter(o => canPickComparison(o, plan.comparisons));
     if (free.length) li.append(addRepButton('comparison', group, free, option => {
       const count = scorable().length, entry = { ...option, feature_id: group.id, weight: count ? 1 / (count + 1) : 1 };
       plan.comparisons.splice(plan.comparisons.indexOf(group.items.at(-1)) + 1, 0, entry);
@@ -582,6 +586,14 @@
     connectDiagram(canvas);
   }
   const stageNames = [['features', 'Select features'], ['representations', 'Choose representations']];
+  const sampleStages = ['connecting', 'features', 'representations', 'review', 'results'];
+  let sampleStageIndex = 1;
+  function updateSampleStageControls() {
+    $('previewStagePrevious').disabled = sampleStageIndex === 0;
+    $('previewStageNext').disabled = sampleStageIndex === sampleStages.length - 1;
+  }
+  $('previewStagePrevious').onclick = () => { sampleStageIndex--; previewStage(sampleStages[sampleStageIndex]); updateSampleStageControls(); };
+  $('previewStageNext').onclick = () => { sampleStageIndex++; previewStage(sampleStages[sampleStageIndex]); updateSampleStageControls(); };
   function showStage(stage) {
     const index = stageNames.findIndex(([id]) => id === stage);
     renderDiagram(stage);
@@ -646,7 +658,7 @@
       slideToReview();
     } else { stopSlide(); $('liveProgress').hidden = false; $('liveSelection').hidden = true; }
     if (reviewed) {
-      menu = { comparisons: previewMenu.comparisons.map(f => ({ ...f, options: f.options.map(o => ({ ...o, score_available: true })) })), filters: previewMenu.filters.map(f => ({ ...f, options: f.options.map(o => ({ ...o, data_type: 'continuous', filter_available: true })) })), dataset_fields: [], continent_filter: { available: false } };
+      menu = { comparisons: previewMenu.comparisons.map(f => ({ ...f, options: f.options.map(o => ({ ...o, score_available: true })) })), filters: previewMenu.filters.map(f => ({ ...f, options: f.options.map(o => ({ ...o, data_type: 'continuous', filter_available: true })) })), dataset_fields: [], continent_filter: { available: false }, accessibility: { available: true, scope: 'sample' } };
       plan = { comparisons: previewComparisons.map(item => ({ ...item })), filters: previewFilters.map(item => ({ ...item })) };
       renderPlan(); renderDiagram('review');
       $('selectionTarget').textContent = '18.4446° N / 77.4509° E · Sample research question';
@@ -669,12 +681,14 @@
   }
   $('testLoading').onclick = () => {
     cancelRun(false);
+    sampleStageIndex = 1; $('previewStageControls').hidden = false; updateSampleStageControls();
     previewStage('features');
     $('liveProgress').scrollIntoView({ behavior: 'instant', block: 'start' });
     setStatus('Stage preview: no search was sent.');
   };
   form.onsubmit = async event => {
     event.preventDefault();
+    $('previewStageControls').hidden = true;
     let input;
     try { input = readInputs(); } catch (error) { setStatus(error.message, true); return; }
     cancelRun(false);

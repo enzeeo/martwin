@@ -7,8 +7,8 @@ from typing import Annotated, Literal, Protocol
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from .continents import CONTINENTS, CONTINENT_POLICY, Continent
-from .display_catalog import dataset_fields, metadata
-from .terrain_features import REVIEWED_COMPARISONS
+from .display_catalog import comparison_metadata, dataset_fields, metadata
+from .terrain_features import REVIEWED_COMPARISONS, comparison_alternatives
 
 CATALOG_DIR = Path(__file__).with_name("catalog")
 NUMERIC_TYPES = frozenset({"continuous", "fraction", "percentage", "ordinal", "count", "coordinate"})
@@ -43,10 +43,12 @@ def catalog_menu(filter_headers=(), *, score_headers=(), filter_choices=None,
             for option in family["options"]:
                 if option["header"] not in (score_headers if key == "comparisons" else filter_headers):
                     continue
-                field = metadata(option["header"])
+                field = comparison_metadata(option) if key == "comparisons" else metadata(option["header"])
                 details = filter_metadata(field, filter_headers, filter_choices)
                 if key == "comparisons":
                     details["score_available"] = field["header"] in score_headers
+                    if alternatives := comparison_alternatives(field["header"]):
+                        details["alternatives"] = sorted(alternatives)
                 options.append({item: option.get(item, "") for item in keep} | field | details)
             if options:
                 menu[key].append({"feature_id": fid, "description": family["description"], "options": options})
@@ -65,7 +67,7 @@ def catalog_menu(filter_headers=(), *, score_headers=(), filter_choices=None,
 
 
 class PlanComparison(BaseModel):
-    """One individual representation with a reviewed weight."""
+    """One comparison block with a reviewed weight."""
 
     feature_id: Name
     header: Name
@@ -150,6 +152,9 @@ class ConfirmedPlan(BaseModel):
                 problems.append(f"{item.feature_id}: unknown representation {item.header!r}.")
             elif item.header not in REVIEWED_COMPARISONS:
                 problems.append(f"{item.feature_id}: {item.header!r} cannot be scored with the prepared terrain data.")
+            elif alternatives := comparison_alternatives(item.header) & seen:
+                problems.append(f"Choose either {item.header!r} or {', '.join(sorted(alternatives))} "
+                                "for the same terrain objective.")
         filter_families = _load("filter_families.json")
         for item in self.filters:
             if item.feature_id == "dataset_field":

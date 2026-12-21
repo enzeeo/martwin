@@ -21,3 +21,7 @@
 ### 2026-11-27 — Finding Accessibility
 - Default to 0% and preserve raw Method D ordering. For positive weight, blend `100 × 2^(−D)` with the equal mean of selected resource scores. Provisional full-to-zero credit spans are 2–22 km for roads and 5–45 km for fuel, groceries, and substations. Missing matches score zero. Resource choices never affect candidate eligibility.
 - Build Pareto alternatives from all eligible cells using unrounded raw Method D and Accessibility. Compare up to three alternatives with the current top result. The frozen terrain bundle advertises Accessibility only when prepared sidecars align to its own Earth ID order and grid revision.
+
+### 2026-11-29 — Approved terrain calculations
+- Score all ten geomorphon fractions in one Method D block with one weight. Landform mix, landform diversity, and low-position landform fraction are mutually exclusive. Each slope summary is an alternative to its own two source measures.
+- Compute summaries from raw Starman parents. Mask all landform comparisons on incomplete vectors or Starman no-data, low-coverage, polar-distortion, and zone-boundary-halo flags. See `docs/starman-integration.md`.

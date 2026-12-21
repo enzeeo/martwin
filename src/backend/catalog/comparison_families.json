@@ -241,6 +241,66 @@
           }
         },
         "scoring_status": "candidate_requires_review"
+      },
+      {
+        "header": "moderate_slope_frac",
+        "stat": "bounded area fraction",
+        "meaning": "Share of classified terrain with slope above 5° and at most 20°. Subtract area above 20° from area above 5°.",
+        "compare_mode": "direct_candidate",
+        "caution": "",
+        "layers": {
+          "mars": "terrain",
+          "earth": "terrain"
+        },
+        "sources": {
+          "mars": {
+            "layer": "terrain",
+            "version": "terrain-v0.2",
+            "columns": [
+              "slope_frac_gt_5",
+              "slope_frac_gt_20"
+            ]
+          },
+          "earth": {
+            "layer": "terrain",
+            "version": "terrain-v0.2",
+            "columns": [
+              "slope_frac_gt_5",
+              "slope_frac_gt_20"
+            ]
+          }
+        },
+        "scoring_status": "reviewed"
+      },
+      {
+        "header": "extreme_slope_contrast_deg",
+        "stat": "percentile difference",
+        "meaning": "Difference in degrees between the 99th-percentile slope and the median slope.",
+        "compare_mode": "direct_candidate",
+        "caution": "",
+        "layers": {
+          "mars": "terrain",
+          "earth": "terrain"
+        },
+        "sources": {
+          "mars": {
+            "layer": "terrain",
+            "version": "terrain-v0.2",
+            "columns": [
+              "slope_p99",
+              "slope_median"
+            ]
+          },
+          "earth": {
+            "layer": "terrain",
+            "version": "terrain-v0.2",
+            "columns": [
+              "slope_p99",
+              "slope_median"
+            ]
+          }
+        },
+        "scoring_status": "reviewed"
       }
     ]
   },
@@ -402,11 +462,11 @@
     "description": "Terrain form and topographic position: flats, ridges, valleys, hollows, crests and depressions.",
     "options": [
       {
-        "header": "geom_frac_flat",
-        "stat": "landform fraction",
-        "meaning": "fraction mapped as flat",
+        "header": "geomorphon_mix",
+        "stat": "ten-class composition",
+        "meaning": "Compares the fractions of flat, peak, ridge, shoulder, spur, slope, hollow, footslope, valley and pit as a single weighted block.",
         "compare_mode": "direct_candidate",
-        "caution": "Same geomorphon algorithm/class definitions must be checked; coverage is incomplete.",
+        "caution": "",
         "layers": {
           "mars": "geomorphometry",
           "earth": "geomorphometry"
@@ -415,22 +475,44 @@
           "mars": {
             "layer": "geomorphometry",
             "version": "geomorphometry-v0.1",
-            "column": "geom_frac_flat"
+            "columns": [
+              "geom_frac_flat",
+              "geom_frac_peak",
+              "geom_frac_ridge",
+              "geom_frac_shoulder",
+              "geom_frac_spur",
+              "geom_frac_slope",
+              "geom_frac_hollow",
+              "geom_frac_footslope",
+              "geom_frac_valley",
+              "geom_frac_pit"
+            ]
           },
           "earth": {
             "layer": "geomorphometry",
             "version": "geomorphometry-v0.1",
-            "column": "geom_frac_flat"
+            "columns": [
+              "geom_frac_flat",
+              "geom_frac_peak",
+              "geom_frac_ridge",
+              "geom_frac_shoulder",
+              "geom_frac_spur",
+              "geom_frac_slope",
+              "geom_frac_hollow",
+              "geom_frac_footslope",
+              "geom_frac_valley",
+              "geom_frac_pit"
+            ]
           }
         },
-        "scoring_status": "candidate_requires_review"
+        "scoring_status": "reviewed"
       },
       {
-        "header": "geom_frac_peak",
-        "stat": "landform fraction",
-        "meaning": "fraction mapped as peak",
+        "header": "landform_diversity",
+        "stat": "normalized Shannon entropy",
+        "meaning": "Landform diversity on a 0–1 scale, calculated over all ten classes. Higher values indicate a more even distribution.",
         "compare_mode": "direct_candidate",
-        "caution": "Same geomorphon algorithm/class definitions must be checked; coverage is incomplete.",
+        "caution": "",
         "layers": {
           "mars": "geomorphometry",
           "earth": "geomorphometry"
@@ -439,22 +521,44 @@
           "mars": {
             "layer": "geomorphometry",
             "version": "geomorphometry-v0.1",
-            "column": "geom_frac_peak"
+            "columns": [
+              "geom_frac_flat",
+              "geom_frac_peak",
+              "geom_frac_ridge",
+              "geom_frac_shoulder",
+              "geom_frac_spur",
+              "geom_frac_slope",
+              "geom_frac_hollow",
+              "geom_frac_footslope",
+              "geom_frac_valley",
+              "geom_frac_pit"
+            ]
           },
           "earth": {
             "layer": "geomorphometry",
             "version": "geomorphometry-v0.1",
-            "column": "geom_frac_peak"
+            "columns": [
+              "geom_frac_flat",
+              "geom_frac_peak",
+              "geom_frac_ridge",
+              "geom_frac_shoulder",
+              "geom_frac_spur",
+              "geom_frac_slope",
+              "geom_frac_hollow",
+              "geom_frac_footslope",
+              "geom_frac_valley",
+              "geom_frac_pit"
+            ]
           }
         },
-        "scoring_status": "candidate_requires_review"
+        "scoring_status": "reviewed"
       },
       {
-        "header": "geom_frac_ridge",
-        "stat": "landform fraction",
-        "meaning": "fraction mapped as ridge",
+        "header": "low_position_landform_frac",
+        "stat": "combined area fraction",
+        "meaning": "Share of classified terrain mapped as hollow, footslope, valley or pit.",
         "compare_mode": "direct_candidate",
-        "caution": "Same geomorphon algorithm/class definitions must be checked; coverage is incomplete.",
+        "caution": "",
         "layers": {
           "mars": "geomorphometry",
           "earth": "geomorphometry"
@@ -463,183 +567,25 @@
           "mars": {
             "layer": "geomorphometry",
             "version": "geomorphometry-v0.1",
-            "column": "geom_frac_ridge"
+            "columns": [
+              "geom_frac_hollow",
+              "geom_frac_footslope",
+              "geom_frac_valley",
+              "geom_frac_pit"
+            ]
           },
           "earth": {
             "layer": "geomorphometry",
             "version": "geomorphometry-v0.1",
-            "column": "geom_frac_ridge"
+            "columns": [
+              "geom_frac_hollow",
+              "geom_frac_footslope",
+              "geom_frac_valley",
+              "geom_frac_pit"
+            ]
           }
         },
-        "scoring_status": "candidate_requires_review"
-      },
-      {
-        "header": "geom_frac_shoulder",
-        "stat": "landform fraction",
-        "meaning": "fraction mapped as shoulder",
-        "compare_mode": "direct_candidate",
-        "caution": "Same geomorphon algorithm/class definitions must be checked; coverage is incomplete.",
-        "layers": {
-          "mars": "geomorphometry",
-          "earth": "geomorphometry"
-        },
-        "sources": {
-          "mars": {
-            "layer": "geomorphometry",
-            "version": "geomorphometry-v0.1",
-            "column": "geom_frac_shoulder"
-          },
-          "earth": {
-            "layer": "geomorphometry",
-            "version": "geomorphometry-v0.1",
-            "column": "geom_frac_shoulder"
-          }
-        },
-        "scoring_status": "candidate_requires_review"
-      },
-      {
-        "header": "geom_frac_spur",
-        "stat": "landform fraction",
-        "meaning": "fraction mapped as spur",
-        "compare_mode": "direct_candidate",
-        "caution": "Same geomorphon algorithm/class definitions must be checked; coverage is incomplete.",
-        "layers": {
-          "mars": "geomorphometry",
-          "earth": "geomorphometry"
-        },
-        "sources": {
-          "mars": {
-            "layer": "geomorphometry",
-            "version": "geomorphometry-v0.1",
-            "column": "geom_frac_spur"
-          },
-          "earth": {
-            "layer": "geomorphometry",
-            "version": "geomorphometry-v0.1",
-            "column": "geom_frac_spur"
-          }
-        },
-        "scoring_status": "candidate_requires_review"
-      },
-      {
-        "header": "geom_frac_slope",
-        "stat": "landform fraction",
-        "meaning": "fraction mapped as slope",
-        "compare_mode": "direct_candidate",
-        "caution": "Same geomorphon algorithm/class definitions must be checked; coverage is incomplete.",
-        "layers": {
-          "mars": "geomorphometry",
-          "earth": "geomorphometry"
-        },
-        "sources": {
-          "mars": {
-            "layer": "geomorphometry",
-            "version": "geomorphometry-v0.1",
-            "column": "geom_frac_slope"
-          },
-          "earth": {
-            "layer": "geomorphometry",
-            "version": "geomorphometry-v0.1",
-            "column": "geom_frac_slope"
-          }
-        },
-        "scoring_status": "candidate_requires_review"
-      },
-      {
-        "header": "geom_frac_hollow",
-        "stat": "landform fraction",
-        "meaning": "fraction mapped as hollow",
-        "compare_mode": "direct_candidate",
-        "caution": "Same geomorphon algorithm/class definitions must be checked; coverage is incomplete.",
-        "layers": {
-          "mars": "geomorphometry",
-          "earth": "geomorphometry"
-        },
-        "sources": {
-          "mars": {
-            "layer": "geomorphometry",
-            "version": "geomorphometry-v0.1",
-            "column": "geom_frac_hollow"
-          },
-          "earth": {
-            "layer": "geomorphometry",
-            "version": "geomorphometry-v0.1",
-            "column": "geom_frac_hollow"
-          }
-        },
-        "scoring_status": "candidate_requires_review"
-      },
-      {
-        "header": "geom_frac_footslope",
-        "stat": "landform fraction",
-        "meaning": "fraction mapped as footslope",
-        "compare_mode": "direct_candidate",
-        "caution": "Same geomorphon algorithm/class definitions must be checked; coverage is incomplete.",
-        "layers": {
-          "mars": "geomorphometry",
-          "earth": "geomorphometry"
-        },
-        "sources": {
-          "mars": {
-            "layer": "geomorphometry",
-            "version": "geomorphometry-v0.1",
-            "column": "geom_frac_footslope"
-          },
-          "earth": {
-            "layer": "geomorphometry",
-            "version": "geomorphometry-v0.1",
-            "column": "geom_frac_footslope"
-          }
-        },
-        "scoring_status": "candidate_requires_review"
-      },
-      {
-        "header": "geom_frac_valley",
-        "stat": "landform fraction",
-        "meaning": "fraction mapped as valley",
-        "compare_mode": "direct_candidate",
-        "caution": "Same geomorphon algorithm/class definitions must be checked; coverage is incomplete.",
-        "layers": {
-          "mars": "geomorphometry",
-          "earth": "geomorphometry"
-        },
-        "sources": {
-          "mars": {
-            "layer": "geomorphometry",
-            "version": "geomorphometry-v0.1",
-            "column": "geom_frac_valley"
-          },
-          "earth": {
-            "layer": "geomorphometry",
-            "version": "geomorphometry-v0.1",
-            "column": "geom_frac_valley"
-          }
-        },
-        "scoring_status": "candidate_requires_review"
-      },
-      {
-        "header": "geom_frac_pit",
-        "stat": "landform fraction",
-        "meaning": "fraction mapped as pit",
-        "compare_mode": "direct_candidate",
-        "caution": "Same geomorphon algorithm/class definitions must be checked; coverage is incomplete.",
-        "layers": {
-          "mars": "geomorphometry",
-          "earth": "geomorphometry"
-        },
-        "sources": {
-          "mars": {
-            "layer": "geomorphometry",
-            "version": "geomorphometry-v0.1",
-            "column": "geom_frac_pit"
-          },
-          "earth": {
-            "layer": "geomorphometry",
-            "version": "geomorphometry-v0.1",
-            "column": "geom_frac_pit"
-          }
-        },
-        "scoring_status": "candidate_requires_review"
+        "scoring_status": "reviewed"
       },
       {
         "header": "tpi_mean",

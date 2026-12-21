@@ -42,7 +42,7 @@ or link the completed bundle at ignored `data/scoring`. Preparation creates a ne
 output directory, preserves existing scoring arrays via links to the base bundle,
 and never overwrites the source data. Retain that base bundle while using its links.
 
-## Verified release
+## Previously verified release
 
 The prepared release contains 20 comparisons, 203 Earth measurement filters
 (plus latitude/longitude), 203 Earth context fields and 179 Mars context fields.
@@ -77,6 +77,31 @@ reference. In one dimension the positive scale cancels against the reference
 standard deviation. A missing/degenerate reference disables that comparison.
 The score formula is unchanged. Missing selected Earth measurements exclude the
 candidate; missing selected Mars measurements reject the request.
+
+### Approved terrain calculations
+
+Preparation recomputes four summaries from the pinned raw inputs on both planets
+and on the fixed Earth reference.
+
+| Selection | Calculation |
+| --- | --- |
+| Landform mix | One Method D block with all ten geomorphon class fractions and one user weight |
+| Landform diversity | Shannon entropy of the ten fractions divided by ln(10) |
+| Low-position landform fraction | Hollow, footslope, valley and pit fractions added together |
+| Moderate slope fraction | Area fraction above 5° minus area fraction above 20° |
+| Extreme slope contrast | 99th-percentile slope minus median slope, in degrees |
+
+Each plan can select at most one landform option. A slope summary can be
+combined with other measures outside its two source columns. The three
+landform options require complete class vectors and exclude rows with the
+published `no_data`, `low_coverage`, `polar_distortion`, or
+`zone_boundary_halo` flags. Source resolution and surface differences remain
+as described in the [pairing validation](starman-pairing-validation.md).
+
+On pinned Earth band group 038 and Mars band group 002, prepared summaries
+agreed exactly with the published float32 values on all eligible rows.
+All five options scored through the API on a disjoint sampled Earth reference.
+The frozen global bundle needs preparation and verification before release.
 
 ## Native fields and exclusions
 

@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from starlette.concurrency import run_in_threadpool
 
 from . import choose_features, family_phrases, representation_families, select_features_and_representations
-from .display_catalog import metadata
+from .display_catalog import comparison_metadata, metadata
 from .plan import ConfirmedPlan, ScoringBackend, catalog_menu, filter_metadata
 from .representation_selection import choose_representations
 
@@ -137,7 +137,7 @@ def select_stream(request: SelectionRequest):
             for key in ("comparisons", "filters"):
                 result[key] = [item for item in result[key] if item["header"] in available[key]]
             for item in result["comparisons"]:
-                item.update(metadata(item["header"]))
+                item.update(comparison_metadata(item))
                 item["score_available"] = item["header"] in available["comparisons"]
             for item in result["filters"]:
                 item.update(metadata(item["header"]))

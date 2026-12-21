@@ -5,6 +5,8 @@ import os
 from pathlib import Path
 from urllib.request import Request, urlopen
 
+from .terrain_features import comparison_alternatives
+
 
 PROMPTS = Path(__file__).with_name("prompts")
 REQUEST_TIMEOUT_SECONDS = 20 * 60
@@ -168,6 +170,9 @@ def choose_representations(
                 "menu": [
                     {field: option[field] for field in
                      ("header", "stat", "meaning", "compare_mode", "caution")}
+                    | ({"alternatives": sorted(alternatives)}
+                       if key == "comparisons" and (alternatives := comparison_alternatives(option["header"]))
+                       else {})
                     for option in family["options"]
                 ],
             }
@@ -197,8 +202,10 @@ def choose_representations(
         for feature_id, family in families.items():
             options = {option["header"]: option for option in family["options"]}
             choice = choices[key][feature_id]
-            result[key].extend(
-                {**options[header], "feature_id": feature_id, "reason": choice["reason"]}
-                for header in choice["headers"]
-            )
+            selected = set()
+            for header in choice["headers"]:
+                if key == "comparisons" and comparison_alternatives(header) & selected:
+                    continue
+                selected.add(header)
+                result[key].append({**options[header], "feature_id": feature_id, "reason": choice["reason"]})
     return result

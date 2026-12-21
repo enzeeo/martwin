@@ -19,6 +19,9 @@
 .fv-wire.lit{color:#6d7366}
 #liveProgressTitle .fv-ctl{margin-left:18px;color:var(--muted)}
 #liveProgressTitle .fv-ctl:hover{color:var(--mars)}
+#previewStageControls{display:flex;gap:12px;margin-left:18px;font:12px var(--fv-mono);color:var(--muted)}
+#previewStageControls button{color:inherit}
+#previewStageControls button:hover{color:var(--mars)}
 
 /* question */
 .fv-question{margin:0 auto;max-width:1100px;text-align:center;font:400 clamp(18px,2vw,24px)/1.65 var(--fv-mono);letter-spacing:-.01em;color:var(--text);transition:color .4s}

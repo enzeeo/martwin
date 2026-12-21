@@ -3,7 +3,7 @@ import unittest
 from io import BytesIO
 from unittest.mock import Mock, patch
 
-from . import choose_features, select_features_and_representations
+from . import choose_features, choose_representations, representation_families, select_features_and_representations
 from .representation_selection import _generate
 
 
@@ -12,6 +12,23 @@ def score_nothing(_views, documents):
 
 
 class SelectionTests(unittest.TestCase):
+    def test_suggested_comparisons_keep_the_first_alternative(self):
+        available = {'comparisons': {'geomorphon_mix', 'landform_diversity', 'tpi_mean'}, 'filters': set()}
+        families = representation_families(['landform'], available=available)
+
+        def generate(messages, schema):
+            if 'needs' in schema['properties']:
+                return '{"needs":["Compare landform distribution and elevation position."]}'
+            options = json.loads(messages[1]['content'])['comparisons']['landform_mixture']['menu']
+            mix = next(option for option in options if option['header'] == 'geomorphon_mix')
+            self.assertIn('landform_diversity', mix['alternatives'])
+            return json.dumps({'comparisons': {'landform_mixture': {
+                'headers': ['geomorphon_mix', 'landform_diversity', 'tpi_mean'],
+                'reason': 'Fixture selection'}}, 'filters': {}})
+
+        result = choose_representations('Compare landforms', 0, 0, families['comparisons'], {}, generate=generate)
+        self.assertEqual([row['header'] for row in result['comparisons']], ['geomorphon_mix', 'tpi_mean'])
+
     @patch("src.backend.representation_selection.os.environ", {"OPENROUTER_API_KEY": "fixture-key"})
     @patch("src.backend.representation_selection.urlopen")
     def test_default_model_uses_forced_tool_arguments(self, urlopen):

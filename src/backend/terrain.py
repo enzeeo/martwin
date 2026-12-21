@@ -1,4 +1,4 @@
-"""Load frozen terrain data and rank a reviewed list of individual features."""
+"""Load frozen terrain data and rank a reviewed list of comparison blocks."""
 
 import json
 import operator
@@ -10,7 +10,7 @@ from .continents import CONTINENTS
 from .display_catalog import metadata
 from .plan import NUMERIC_TYPES
 from .scoring import ACCESSIBILITY_CURVES_M, MethodDReference, fit_reference, score_candidates
-from .terrain_features import REVIEWED_COMPARISONS
+from .terrain_features import COMPARISON_COLUMNS, REVIEWED_COMPARISONS
 
 
 EARTH_RADIUS_KM = 6371.0088
@@ -28,6 +28,15 @@ class TerrainBackend:
     def _load(self, name):
         return np.load(self.directory / f"{name}.npy", mmap_mode="r", allow_pickle=False)
 
+    def _has_complete_inputs(self, population, columns, shape):
+        complete = np.ones(shape, dtype=bool)
+        for column in columns:
+            values = self._load(f"{population}_{column}")
+            if values.shape != shape:
+                return False
+            complete &= np.isfinite(values)
+        return complete.any()
+
     @cached_property
     def manifest(self):
         manifest = json.loads((self.directory / "manifest.json").read_text(encoding="utf-8"))
@@ -40,16 +49,16 @@ class TerrainBackend:
             if header not in REVIEWED_COMPARISONS:
                 continue
             try:
-                earth = self._load(f"earth_{header}")
-                mars = self._load(f"mars_{header}")
-                reference = self._load(f"reference_{header}")
-                if (earth.shape != self.earth_ids.shape
-                        or mars.shape != (int(self.mars_grid[2][-1]),)
-                        or reference.ndim != 1
-                        or ("reference_count" in self.manifest and len(reference) != self.manifest["reference_count"])
-                        or not np.isfinite(earth).any() or not np.isfinite(mars).any()):
+                columns = COMPARISON_COLUMNS.get(header, (header,))
+                shapes = {"earth": self.earth_ids.shape, "mars": (int(self.mars_grid[2][-1]),)}
+                if not all(self._has_complete_inputs(planet, columns, shape) for planet, shape in shapes.items()):
                     continue
-                fit = fit_reference({header: reference}, {header: {header: tolerance}},
+                reference = {column: self._load(f"reference_{column}") for column in columns}
+                if any(values.ndim != 1 or ("reference_count" in self.manifest
+                           and len(values) != self.manifest["reference_count"])
+                       for values in reference.values()):
+                    continue
+                fit = fit_reference(reference, {header: dict.fromkeys(columns, tolerance)},
                                     reference_id=self.manifest["reference_id"])
                 groups.extend(fit.groups)
             except (OSError, ValueError, TypeError):
@@ -62,8 +71,8 @@ class TerrainBackend:
 
     def target_headers(self, latitude, longitude):
         row = self._target_row(latitude, longitude)[0]
-        return {header for header in self.score_headers
-                if np.isfinite(self._load(f"mars_{header}")[row])}
+        return {group.name for group in self.reference.groups
+                if all(np.isfinite(self._load(f"mars_{column}")[row]) for column in group.columns)}
 
     def _target_row(self, latitude, longitude):
         edges, counts, offsets = self.mars_grid
@@ -281,12 +290,13 @@ class TerrainBackend:
             raise ValueError(f"Unconfigured scoring measurements: {', '.join(sorted(unavailable))}.")
         target_row, band, col = self._target_row(plan.latitude, plan.longitude)
         mars_region_id = f"M_{band:04d}_{col:05d}"
-        target = {header: self._load(f"mars_{header}")[target_row] for header in weights}
         reference = MethodDReference(self.reference.reference_id, tuple(
             group for group in self.reference.groups if group.name in weights
         ))
+        columns = [column for group in reference.groups for column in group.columns]
+        target = {column: self._load(f"mars_{column}")[target_row] for column in columns}
         ids = self.earth_ids
-        earth = {header: self._load(f"earth_{header}") for header in weights}
+        earth = {column: self._load(f"earth_{column}") for column in columns}
         rules = [rule for rule in plan.filters if rule.operator is not None]
         continents = plan.selected_continents
         candidate_mask = self._filter_mask(rules, continents) if rules or continents is not None else None

@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from . import representation_families
 from .terrain import TerrainBackend
+from .terrain_features import GEOMORPHON_COLUMNS
 from .web import app
 
 
@@ -89,3 +90,50 @@ class CapabilityTests(unittest.TestCase):
         with patch('src.backend.web.scoring_backend', return_value=self.backend):
             menu = TestClient(app).get('/api/catalog?latitude=0&longitude=90').json()
         self.assertEqual(menu['comparisons'], [])
+
+    def test_landform_mix_scores_once_and_requires_every_fraction(self):
+        self.backend.manifest['tolerances']['geomorphon_mix'] = 1
+        flat = [1.] + [0.] * 9
+        for index, column in enumerate(GEOMORPHON_COLUMNS):
+            incomplete = np.nan if index == 9 else .1
+            for population, values in {
+                'earth': [flat[index], .1], 'reference': [flat[index], .1],
+                'mars': [flat[index], incomplete],
+            }.items():
+                np.save(self.path / f'{population}_{column}.npy', values)
+
+        request = {'longitude': -90, 'latitude': 0, 'objective': 'Compare landform mix',
+                   'comparisons': [{'feature_id': 'landform_mixture', 'header': 'geomorphon_mix', 'weight': 1}],
+                   'min_separation_km': 0}
+        client = TestClient(app)
+        with patch('src.backend.web.scoring_backend', return_value=self.backend):
+            result = client.post('/api/score', json=request)
+            missing = client.post('/api/score', json={**request, 'longitude': 90})
+            menu = client.get('/api/catalog?latitude=0&longitude=-90').json()
+            missing_menu = client.get('/api/catalog?latitude=0&longitude=90').json()
+
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.json()['effective_weights'], {'geomorphon_mix': 1})
+        self.assertEqual(result.json()['ranked'][0]['group_distances'], {'geomorphon_mix': 0})
+        self.assertGreater(result.json()['ranked'][1]['score'], 0)
+        self.assertEqual(missing.status_code, 422)
+        option = next(family['options'][0] for family in menu['comparisons']
+                      if family['feature_id'] == 'landform_mixture')
+        self.assertEqual(option['header'], 'geomorphon_mix')
+        self.assertEqual(option['alternatives'], ['landform_diversity', 'low_position_landform_frac'])
+        self.assertEqual(missing_menu['comparisons'], [])
+
+    def test_scoring_rejects_overlapping_terrain_representations(self):
+        for family, headers in (
+            ('landform_mixture', ['geomorphon_mix', 'landform_diversity']),
+            ('landform_mixture', ['low_position_landform_frac', 'landform_diversity']),
+            ('slope_distribution', ['slope_frac_gt_5', 'moderate_slope_frac']),
+            ('slope_distribution', ['extreme_slope_contrast_deg', 'slope_median']),
+        ):
+            with self.subTest(headers=headers):
+                response = TestClient(app).post('/api/score', json={
+                    'longitude': -90, 'latitude': 0, 'objective': 'Compare terrain',
+                    'comparisons': [{'feature_id': family, 'header': header, 'weight': .5} for header in headers],
+                })
+                self.assertEqual(response.status_code, 422)
+                self.assertIn('same terrain objective', response.json()['detail'][0]['msg'])

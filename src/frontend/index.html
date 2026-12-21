@@ -28,7 +28,7 @@
 .weight-input{width:90px;font-size:14px;padding:7px}.live-stage{padding:12px;border-bottom:1px solid var(--line)}.live-stage.pending{opacity:.45}.live-stage.active{color:var(--accent)}
 #scoreResult{max-height:360px;overflow:auto;white-space:pre-wrap}
 @media(max-width:720px){.selection-grid{grid-template-columns:1fr}}
-</style><link rel="stylesheet" href="observatory.css"><link rel="stylesheet" href="mission-control.css"><link rel="stylesheet" href="horizon.css?v=3"><link rel="stylesheet" href="stage-view.css?v=31"><link rel="stylesheet" href="review-view.css?v=15"><link rel="stylesheet" href="results-view.css?v=92">
+</style><link rel="stylesheet" href="observatory.css"><link rel="stylesheet" href="mission-control.css"><link rel="stylesheet" href="horizon.css?v=3"><link rel="stylesheet" href="stage-view.css?v=32"><link rel="stylesheet" href="review-view.css?v=15"><link rel="stylesheet" href="results-view.css?v=92">
 </head>
 <body>
 <header><div class="brand">Martwin<small>An Earth analog explorer for Mars</small></div></header>
@@ -60,7 +60,7 @@
 </form></div></section>
 <div id="scenery" aria-hidden="true"></div>
 <main class="main">
-<div id="reviewDiagram" class="live-diagram" hidden></div><div id="stageDeck" class="stage-deck"><section id="liveProgress" class="process" hidden aria-labelledby="liveProgressTitle"><div class="section-head"><h2 id="liveProgressTitle" class="sv-title" tabindex="-1">Features</h2></div><div id="liveStages" class="selection-list" role="group" aria-label="Selection flow"></div><p id="liveProgressStatus" class="sr-only" role="status"></p></section>
+<div id="reviewDiagram" class="live-diagram" hidden></div><div id="stageDeck" class="stage-deck"><section id="liveProgress" class="process" hidden aria-labelledby="liveProgressTitle"><div class="section-head"><h2 id="liveProgressTitle" class="sv-title" tabindex="-1">Features</h2><div id="previewStageControls" hidden><button type="button" id="previewStagePrevious">← Previous</button><button type="button" id="previewStageNext">Next →</button></div></div><div id="liveStages" class="selection-list" role="group" aria-label="Selection flow"></div><p id="liveProgressStatus" class="sr-only" role="status"></p></section>
 <section id="liveSelection" class="process rv" hidden aria-labelledby="selectionTitle">
   <div class="section-head"><h2 id="selectionTitle" class="sv-title rv-title" tabindex="-1">Review and edit the plan</h2><details id="traceDisclosure"><summary>View selection trace</summary><div id="recordedTrace"></div></details></div>
   <p id="selectionTarget" class="target-summary"></p>
@@ -70,9 +70,8 @@
     <div class="rv-add"><button type="button" id="toggleFamily" class="rv-add-btn" aria-expanded="false" aria-controls="familyMenu">+ add feature</button><div id="familyMenu" class="rv-pop" hidden><input id="featureSearch" type="search" placeholder="Search features" aria-label="Search features"><div id="addFamily" class="rv-options" role="group" aria-label="Features you can add"></div></div></div>
     <section id="accessibility" class="rv-accessibility" hidden aria-labelledby="accessibilityTitle">
       <div class="rv-rule"><h3 id="accessibilityTitle">Accessibility</h3><span class="rv-line" aria-hidden="true"></span></div>
-      <label class="rv-access-weight" for="accessibilityWeight"><span>Earth-side preference</span><input id="accessibilityWeight" type="range" min="0" max="100" value="0" aria-describedby="accessibilityHelp"><output id="accessibilityWeightText">0%</output></label>
+      <label class="rv-access-weight" for="accessibilityWeight"><span>Earth-side preference</span><input id="accessibilityWeight" type="range" min="0" max="100" value="0"><output id="accessibilityWeightText">0%</output></label>
       <fieldset id="accessibilityResources" class="rv-access-resources"><legend>Mapped resources</legend><label><input type="checkbox" value="road_m" checked> roads</label><label><input type="checkbox" value="fuel_m" checked> fuel</label><label><input type="checkbox" value="grocery_m" checked> groceries</label><label><input type="checkbox" value="power_m" checked> power</label></fieldset>
-      <p id="accessibilityHelp" class="rv-access-help">Straight-line distance to mapped resources. Resources share this weight equally.</p>
     </section>
     <div class="rv-rule"><h3>Where</h3><span class="rv-line" aria-hidden="true"></span><span class="rv-sum">match all</span></div>
     <ul id="filters" class="rv-feats"></ul>
@@ -169,4 +168,4 @@ const originalAnimateSpace=animateSpace;animateSpace=function(now){if(!moving)re
 drawSpace();drawFlight();
 
 moving=false;cancelAnimationFrame(spaceFrame);drawSpace=()=>{};drawFlight=()=>{};$('journeyShip').hidden=true;
-</script><script src="cosmic-background.js?v=6"></script><script src="horizon.js?v=6"></script><script src="scenery.js?v=17"></script><script src="stage-view.js?v=37"></script><script src="results-view.js?v=4"></script><script src="selection.js?v=29"></script><script src="mission-control.js"></script></body></html>
+</script><script src="cosmic-background.js?v=6"></script><script src="horizon.js?v=6"></script><script src="scenery.js?v=17"></script><script src="stage-view.js?v=37"></script><script src="results-view.js?v=4"></script><script src="selection.js?v=32"></script><script src="mission-control.js"></script></body></html>

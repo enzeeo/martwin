@@ -113,6 +113,11 @@ def _option_label(header: str, meaning: str) -> str:
         "slope_std": "Slope variability",
         "slope_p90": "90th-percentile slope",
         "slope_p99": "99th-percentile slope",
+        "moderate_slope_frac": "Moderate slope fraction",
+        "extreme_slope_contrast_deg": "Extreme slope contrast",
+        "geomorphon_mix": "Landform mix",
+        "landform_diversity": "Landform diversity",
+        "low_position_landform_frac": "Low-position landform fraction",
         "roughness_detrended_std": "Detrended roughness",
         "tri_p50": "Median terrain ruggedness",
         "tri_p90": "90th-percentile terrain ruggedness",
@@ -133,6 +138,8 @@ def _option_label(header: str, meaning: str) -> str:
 
 
 def _unit(header: str) -> str:
+    if header == "geomorphon_mix":
+        return "fractions (0–1)"
     if header == "ati_inv_K":
         return "1/K"
     if header.startswith(("ti_tiu_", "ti_day_tiu_")):
@@ -183,6 +190,8 @@ def _unit(header: str) -> str:
 
 
 def _type(header: str) -> str:
+    if header == "geomorphon_mix":
+        return "composition"
     if header.endswith(("_status", "_flag")) or header in {"quality_flags", "interp_flag"}:
         return "quality_flag"
     if "pct" in header or header == "ti_pct":
@@ -350,7 +359,7 @@ def _description(header: str) -> str:
 
 
 def _category(header: str) -> str:
-    if header.startswith(("elev", "slope", "rough", "tri_", "tpi_", "local_relief", "geom_frac", "moderate_slope", "relative_terrain", "landform_", "low_position_", "relief_channel", "extreme_slope")):
+    if header.startswith(("elev", "slope", "rough", "tri_", "tpi_", "local_relief", "geom_frac", "geomorphon_mix", "moderate_slope", "relative_terrain", "landform_", "low_position_", "relief_channel", "extreme_slope")):
         return "terrain"
     if header.startswith(("ice_", "shallow_deep_")):
         return "ice and volatile proxies"
@@ -423,6 +432,16 @@ def metadata(header: str) -> dict:
     if item is not None:
         return dict(item)
     return {"header": header, "label": header, "unit": "unitless", "data_type": "unknown", "description": "", "source": None}
+
+
+def comparison_metadata(option: dict) -> dict:
+    field = metadata(option["header"])
+    sources = option.get("sources", {})
+    if any("columns" in source for source in sources.values()):
+        field.update(sources=sources, source=", ".join(sorted(set(option["layers"].values()))),
+                     description=option["meaning"], definition=option["meaning"],
+                     capabilities=["comparison"])
+    return field
 
 
 def dataset_fields() -> list[dict]:

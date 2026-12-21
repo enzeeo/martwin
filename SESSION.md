@@ -36,3 +36,7 @@
 - The Utah API pilot scored 8,806 rows against three Mars targets with a sampled reference and two real terrain features. A 10% weight changed every top result. Baseline top-10 overlap ranged from 0 to 5. Results are in `data/scoring/accessibility-validation/utah-sensitivity.json`.
 - `tools/prepare_logistics.py` aligned all 2,592 verified shards to 20,403,725 canonical IDs in 21.25 seconds with 1.38 GiB peak RSS. The median worldwide scorer times were 2.63 seconds at 0% and 6.68 seconds at 20% with synthetic terrain and measured logistics. Sidecars, source inputs, and timings are in the ignored `data/scoring/accessibility-validation/` directory.
 - The configured production terrain and reference bundle was unavailable. Re-run sidecar preparation for that bundle’s Earth ordering before deployment. See `HANDOFF.md` and `docs/resource-accessibility-scoring.md`.
+
+## Approved terrain calculations — 2026-11-29
+- Implemented five scoring options on `testing`. Verified all through the API using pinned Starman shards, with up to 14,026 Earth candidates and a disjoint sample of 2,048 Earth reference cells. The four summaries matched the published values exactly where eligible.
+- The frozen global candidate and reference bundle was unavailable for preparation and verification. The earlier verified release remains the production baseline in the integration documentation.
