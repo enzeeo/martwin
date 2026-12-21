@@ -1,4 +1,4 @@
-"""Select physical concepts using the fixed INDUS and guarded ontology workflow."""
+"""Select physical concepts using embedding scores and guarded ontology rules."""
 
 from functools import lru_cache
 import hashlib
@@ -135,15 +135,32 @@ def _score_documents(views, documents):
     }
 
 
+@lru_cache(maxsize=1)
+def _pinecone_scorer(path):
+    from .pinecone_embeddings import PineconeScorer
+
+    return PineconeScorer(path)
+
+
 def choose_features(objective: str, *, score_documents=None) -> list[str]:
     catalog, cards, objectives, documents = _catalog_data()
     scope = rules.scope_objective(objective, catalog)
     excluded = set(scope["excluded_concepts"])
     keep = rules.candidates(scope["positive_text"], catalog) - excluded
-    scores = (score_documents or _score_documents)(scope["views"], documents)["scores"]
+    if score_documents is None:
+        provider = os.environ.get("MARTWIN_FEATURE_ENCODER", "indus")
+        if provider == "pinecone":
+            score_documents = _pinecone_scorer(os.environ.get("MARTWIN_PINECONE_CATALOG"))
+        elif provider == "indus":
+            score_documents = _score_documents
+        else:
+            raise RuntimeError("MARTWIN_FEATURE_ENCODER must be indus or pinecone.")
+    result = score_documents(scope["views"], documents)
+    scores = result["scores"]
+    threshold = result.get("threshold", THRESHOLD)
 
     for document in objectives:
-        if scores[document["doc_id"]] >= THRESHOLD:
+        if scores[document["doc_id"]] >= threshold:
             keep.update(set(document["concept_ids"]) - excluded)
     for card in cards:
         if card["pack"] not in ("SWEET", "GEO", "MEPAG"):
@@ -151,7 +168,7 @@ def choose_features(objective: str, *, score_documents=None) -> list[str]:
         aliases = any(
             rules.contains(alias, scope["positive_text"]) for alias in card["aliases"]
         )
-        if scores["external:" + card["id"]] < THRESHOLD and not aliases:
+        if scores["external:" + card["id"]] < threshold and not aliases:
             continue
         if not rules.matches_conditions(card["conditions"], scope["positive_text"]):
             continue

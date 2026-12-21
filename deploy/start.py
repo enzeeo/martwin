@@ -5,7 +5,10 @@ Environment:
   MARTWIN_DATA_REVISION  Optional branch, tag or commit to pin.
   HF_TOKEN               Needed only when that dataset is private.
   GUARDIANS_TERRAIN_DIR  Set this instead to use a bundle already on disk.
-  OPENROUTER_API_KEY     Required for feature selection.
+  MARTWIN_FEATURE_ENCODER  Defaults to indus. The Northflank image sets pinecone.
+  MARTWIN_PINECONE_CATALOG Optional path to the calibrated Pinecone catalog.
+  PINECONE_API_KEY       Required for Pinecone feature matching.
+  OPENROUTER_API_KEY     Required for representation selection.
   PORT                   Defaults to 7860, the port Hugging Face Spaces expects.
 """
 
@@ -40,6 +43,8 @@ def fetch_bundle():
 
 
 if __name__ == "__main__":
+    if os.environ.get("MARTWIN_FEATURE_ENCODER") == "pinecone" and not os.environ.get("PINECONE_API_KEY"):
+        print("Warning: PINECONE_API_KEY is not set; Pinecone feature matching will fail.", flush=True)
     if not os.environ.get("OPENROUTER_API_KEY"):
         print("Warning: OPENROUTER_API_KEY is not set; feature selection will fail.", flush=True)
     fetch_bundle()

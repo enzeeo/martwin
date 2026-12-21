@@ -1,6 +1,6 @@
 # Martwin developer reference
 
-Feature selection runs the pinned INDUS encoder with ONNX Runtime; serving does
+Local feature selection runs the pinned INDUS encoder with ONNX Runtime; serving does
 not need PyTorch. Export it once with the `export` dependency group:
 
 ```sh
@@ -10,10 +10,10 @@ uv run --no-sync python tools/export_encoder_onnx.py data/encoder
 The export writes `model.onnx`, the tokenizer and `encoder.json` (model revision
 and checksums) to `data/encoder`, or to the directory named by
 `MARTWIN_ENCODER_DIR`. The server checks the revision and checksums on load.
-The Docker image runs this export in a separate build stage, so the final image
-has no PyTorch. OpenRouter receives the objective, Mars coordinates, and relevant
-catalog descriptions. Set `OPENROUTER_MODEL` before launching the app to override
-the default model.
+The default Docker target runs the export in a separate build stage. The
+[Northflank target](northflank.md) uses Pinecone embeddings. OpenRouter receives
+the objective, Mars coordinates, and relevant catalog descriptions. Set
+`OPENROUTER_MODEL` before launching the app to override the default model.
 
 ## Find Earth matches
 
@@ -36,7 +36,7 @@ Send JSON to `POST /api/select` with signed longitude and latitude in decimal de
 The response has `comparisons` and `filters` arrays. Items carry the selected
 column name, reasons, source metadata, and comparison caveats. `GET /healthz`
 checks that the web server is responding. Invalid input returns 422. A busy
-selector or OpenRouter rate limit returns 429. Provider or configuration failures
+selector or provider rate limit returns 429. Provider or configuration failures
 return a 5xx status with a short message.
 
 The website uses `POST /api/select/stream` with the same input. Each newline-delimited
@@ -121,8 +121,8 @@ from feature values. No Hugging Face dataset is modified. The displayed ASCII ma
 a separate, lower-resolution outline; it is never used for filtering.
 
 The output directory must be new. The manifest records the fixed reference and
-data provenance. Serving requires NumPy, already included in the `indus` dependency
-group. Without a configured bundle, scoring returns 503.
+data provenance. Serving uses NumPy from the shared runtime dependencies.
+Without a configured bundle, scoring returns 503.
 
 ## Run the fixture checks
 

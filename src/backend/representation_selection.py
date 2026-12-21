@@ -16,6 +16,8 @@ DEFAULT_OPENROUTER_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
 def _generate(messages, schema, *, timeout):
     token = os.environ.get("OPENROUTER_API_KEY")
     model = os.environ.get("OPENROUTER_MODEL") or DEFAULT_OPENROUTER_MODEL
+    if os.environ.get("MARTWIN_FEATURE_ENCODER") == "pinecone" and not model.endswith(":free"):
+        raise RuntimeError("The Pinecone deployment requires an OpenRouter :free model.")
     if not token:
         raise RuntimeError("Set OPENROUTER_API_KEY.")
 

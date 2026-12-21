@@ -5,6 +5,8 @@ from urllib.error import HTTPError
 
 from fastapi.testclient import TestClient
 
+from .pinecone_embeddings import PineconeEmbeddingError, PineconeQuotaError
+from .representation_selection import _generate
 from .web import app
 from .terrain_features import TERRAIN_FEATURES
 
@@ -43,6 +45,31 @@ class WebTests(unittest.TestCase):
         self.assertEqual(response.status_code, 429)
         self.assertIn("request limit", response.json()["detail"])
         self.assertEqual(next_response.status_code, 200)
+
+    def test_pinecone_errors_keep_selection_contracts_and_skip_openrouter(self):
+        for error, status in ((PineconeQuotaError, 429), (PineconeEmbeddingError, 503)):
+            with (self.subTest(status=status),
+                  patch("src.backend.choose_features", side_effect=error("provider detail")),
+                  patch("src.backend.web.choose_features", side_effect=error("provider detail")),
+                  patch("src.backend.web.choose_representations") as representations):
+                response = self.client.post("/api/select", json=self.request)
+                stream = self.client.post("/api/select/stream", json=self.request)
+                self.assertEqual(response.status_code, status)
+                events = [json.loads(line) for line in stream.text.splitlines()]
+                self.assertEqual([event["stage"] for event in events], ["features", "error"])
+                self.assertEqual(events[-1]["status"], status)
+                self.assertEqual(events[-1]["detail"], response.json()["detail"])
+                self.assertIn("Pinecone", events[-1]["detail"])
+                self.assertNotIn("provider detail", stream.text)
+                representations.assert_not_called()
+
+    def test_hosted_configuration_rejects_paid_openrouter_model_before_network(self):
+        environment = {"MARTWIN_FEATURE_ENCODER": "pinecone", "OPENROUTER_MODEL": "provider/paid-model"}
+        with (patch.dict("os.environ", environment, clear=True),
+              patch("src.backend.representation_selection.urlopen") as http):
+            with self.assertRaisesRegex(RuntimeError, ":free model"):
+                _generate([], {}, timeout=1)
+        http.assert_not_called()
 
     def test_stream_exposes_real_stage_order_and_weights(self):
         response = {"comparisons": [{"header": "slope_mean"}, {"header": "local_relief_1km"}, {"header": "dune_frac"}], "filters": []}

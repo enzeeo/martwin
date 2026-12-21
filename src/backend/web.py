@@ -17,6 +17,7 @@ from starlette.concurrency import run_in_threadpool
 
 from . import choose_features, family_phrases, representation_families, select_features_and_representations
 from .display_catalog import comparison_metadata, metadata
+from .pinecone_embeddings import PineconeEmbeddingError, PineconeQuotaError
 from .plan import ConfirmedPlan, ScoringBackend, catalog_menu, filter_metadata
 from .representation_selection import choose_representations
 
@@ -91,6 +92,10 @@ def select(request: SelectionRequest):
 
 
 def selection_error(error):
+    if isinstance(error, PineconeQuotaError):
+        return HTTPException(429, "Pinecone has reached an embedding limit. Try again after the limit resets.")
+    if isinstance(error, PineconeEmbeddingError):
+        return HTTPException(503, "Pinecone feature matching is unavailable. Check the server configuration.")
     if isinstance(error, HTTPError):
         if error.code == 429:
             return HTTPException(429, "OpenRouter has reached its request limit. Try again later.")

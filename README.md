@@ -32,4 +32,4 @@
 
 To find Earth matches, Martwin also needs the prepared scoring files. If you received them separately, put them in `data/scoring` inside the Martwin folder, with `manifest.json` directly inside `scoring`.
 
-[Developer reference](docs/deployment-reference.md)
+[Developer reference](docs/deployment-reference.md) · [Northflank Sandbox setup](docs/northflank.md)
