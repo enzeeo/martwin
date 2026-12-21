@@ -25,3 +25,11 @@
 ### 2026-11-29 — Approved terrain calculations
 - Score all ten geomorphon fractions in one Method D block with one weight. Landform mix, landform diversity, and low-position landform fraction are mutually exclusive. Each slope summary is an alternative to its own two source measures.
 - Compute summaries from raw Starman parents. Mask all landform comparisons on incomplete vectors or Starman no-data, low-coverage, polar-distortion, and zone-boundary-halo flags. See `docs/starman-integration.md`.
+
+### 2026-12-21 — Free deployment path
+- Target Pinecone Starter embeddings for objective matching and Northflank Sandbox for hosting. Keep subscription and usage costs at $0. Verify the monthly inference allowance, Sandbox resource limits and real global terrain scoring before deployment.
+
+### 2026-12-21 — Hosted feature matching
+- The Northflank Docker target uses Pinecone Starter `multilingual-e5-large` for both catalog and objective embeddings. Keep the calibrated catalog vectors with their model, catalog digest and threshold. Regenerate them if the source catalog changes.
+- Pinecone enforces its monthly allowance. OpenRouter remains the separate representation dependency with its daily free allowance. Setup and deployment gates are in [the Northflank runbook](docs/northflank.md).
+- Proceed with a Northflank pilot at the calibrated Pinecone threshold of 1.00. Revisit paraphrase coverage after the hosting pilot. Pinecone matched INDUS on seven of eight held-out objectives and returned zero features for the frozen-ground paraphrase, where INDUS selected ground ice and surface temperature.

@@ -1,4 +1,18 @@
-# Martwin handoff — Accessibility in Finding
+# Martwin handoff
+
+## Pinecone and Northflank deployment
+
+The user chose Pinecone Starter embeddings for objective-to-feature matching and Northflank Sandbox for hosting. `pinecone-northflank` was created from `testing` at `1632d09`. Preserve the existing local modification to `deploy/oracle-micro-retry.sh`.
+
+- Compare Pinecone with INDUS on the same objectives before choosing a matching threshold. Use the same Pinecone embedding model for queries and saved catalog vectors.
+- Adapt `Dockerfile` and `deploy/start.py` so the Northflank image can run without building or loading INDUS. Verify free-tier resources against a cold start and real terrain scoring using the configured global bundle. OpenRouter representation selection is a separate dependency with a daily quota.
+- Branch creation and ancestry were checked with `git status` and `git rev-parse HEAD testing`. Only handoff notes were edited. Implementation, tests and live checks are pending.
+
+### Implementation update
+
+- Pinecone matching and the Northflank build target are implemented locally. Follow [the Northflank runbook](docs/northflank.md) for calibration and dashboard setup. The local INDUS baseline and offline container checks passed. Live Pinecone comparison, the production threshold, and Northflank cold start and memory with the private global bundle are pending.
+
+## Accessibility in Finding
 
 ## Current state
 

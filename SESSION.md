@@ -1,4 +1,12 @@
 
+## Pinecone and Northflank handoff — 2026-12-21
+- Created local branch `pinecone-northflank` from `testing` at `1632d09`. Preserved the existing edit to `deploy/oracle-micro-retry.sh`.
+- Implementation and live checks are pending. See `HANDOFF.md` for the next agent's scope.
+
+## Pinecone and Northflank implementation — 2026-12-21
+- Hosted feature matching uses the same Pinecone model for frozen catalog passages and incoming objectives. The live comparison against INDUS ran on 17 objectives. The user approved using the generated catalog and 1.00 threshold for a hosting pilot, with paraphrase coverage deferred.
+- The 62 backend tests passed. Local ARM64 and AMD64 Northflank images served the selection stream with mocked providers and ran Earth scoring over all 8,806 cells in the Utah fixture. Global bundle memory and live Northflank deployment remain unverified. See [the Northflank runbook](docs/northflank.md).
+
 ## Martwin ASCII background and demo removal — 2026-11-15
 - Three parallel agents handled background, coordinate/demo cleanup and regression checks in non-overlapping files; root integrated and fixed stale map headings after result invalidation. No worktrees or worker branches created.
 - Added cosmic-background.js and connected it after disabling legacy decorative rendering. Latitude now appears first. Removed replay and reference fixtures/fallback while retaining live requests and explicit imports. Updated frontend README.
