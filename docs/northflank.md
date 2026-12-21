@@ -67,7 +67,7 @@ the calibrated catalog has been reviewed and the push approved.
    | `MARTWIN_FEATURE_ENCODER` | `pinecone` (also set by the target) |
    | `PINECONE_API_KEY` | Pinecone Starter key |
    | `OPENROUTER_API_KEY` | OpenRouter free account key |
-   | `OPENROUTER_MODEL` | Leave unset for `z-ai/glm-5.3:free` |
+   | `OPENROUTER_MODEL` | Leave unset for `prime-intellect/intellect-4:free` |
    | `MARTWIN_DATA_REPO` | `enzeeoai/martwin-scoring` |
    | `MARTWIN_DATA_REVISION` | Optional. Leave unset to use the default branch at startup |
    | `HF_TOKEN` | Hugging Face read token with access to the private manifest dataset and its scoring bucket |

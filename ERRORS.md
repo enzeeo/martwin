@@ -1,5 +1,9 @@
 # Errors
 
+## 2026-12-21 — OpenRouter's upstream provider rejects representation selection
+- The live Northflank stream finished Pinecone feature matching and then returned HTTP 429. The upstream response identified provider rate limiting for the free GLM 5.3 model. OpenRouter Activity showed zero requests, which did not identify the limit.
+- The selection endpoints recognize the documented rate-limit categories and return static messages. Check the reported category before retrying or changing free models.
+
 ## 2026-12-21 — Northflank startup fails before serving HTTP
 - Northflank built the image, then restarted repeatedly because Hugging Face returned 404 for `enzeeoai/martwin-scoring`. Authenticated HF CLI lookup also returned not found, and the dataset was absent from the current account inventory.
 - Both Starman source repositories lack a root `manifest.json`. Verify the intended repository contains a prepared scoring bundle before setting `MARTWIN_DATA_REPO`.

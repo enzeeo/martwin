@@ -10,7 +10,7 @@ from .terrain_features import comparison_alternatives
 
 PROMPTS = Path(__file__).with_name("prompts")
 REQUEST_TIMEOUT_SECONDS = 20 * 60
-DEFAULT_OPENROUTER_MODEL = "z-ai/glm-5.3:free"
+DEFAULT_OPENROUTER_MODEL = "prime-intellect/intellect-4:free"
 NEMOTRON_TOOL_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
 
 

@@ -66,7 +66,7 @@ class SelectionTests(unittest.TestCase):
         result = _generate([{"role": "user", "content": "Compare slope."}], schema, timeout=25)
 
         payload = json.loads(urlopen.call_args.args[0].data)
-        self.assertEqual(payload["model"], "z-ai/glm-5.3:free")
+        self.assertEqual(payload["model"], "prime-intellect/intellect-4:free")
         self.assertEqual(payload["response_format"]["json_schema"]["schema"], schema)
         self.assertEqual(result, content)
 
