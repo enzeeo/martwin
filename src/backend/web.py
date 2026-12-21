@@ -117,7 +117,7 @@ def selection_error(error):
         if error.code in (404, 503):
             return HTTPException(503, "The configured OpenRouter model has no available endpoint.")
         logger.warning("OpenRouter request failed with status %s", error.code)
-        return HTTPException(502, "The OpenRouter request failed.")
+        return HTTPException(502, f"The OpenRouter request failed (HTTP {error.code}).")
     if isinstance(error, (TimeoutError, URLError)):
         return HTTPException(504, "The selection service timed out or could not connect.")
     if isinstance(error, ValueError):
