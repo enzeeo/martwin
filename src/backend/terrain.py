@@ -61,26 +61,35 @@ class TerrainBackend:
 
     @cached_property
     def reference(self):
-        groups = []
-        for header, tolerance in self.manifest["tolerances"].items():
-            if header not in REVIEWED_COMPARISONS:
-                continue
+        tolerances = [(header, tolerance) for header, tolerance in self.manifest["tolerances"].items()
+                      if header in REVIEWED_COMPARISONS]
+
+        def fit_group(item):
+            header, tolerance = item
             try:
                 columns = COMPARISON_COLUMNS.get(header, (header,))
                 shapes = {"earth": self.earth_ids.shape, "mars": (int(self.mars_grid[2][-1]),)}
                 if not all(self._has_complete_inputs(planet, columns, shape) for planet, shape in shapes.items()):
-                    continue
+                    return ()
                 reference = {column: self._load(f"reference_{column}") for column in columns}
                 if any(values.ndim != 1 or ("reference_count" in self.manifest
                            and len(values) != self.manifest["reference_count"])
                        for values in reference.values()):
-                    continue
+                    return ()
                 fit = fit_reference({column: values[:] for column, values in reference.items()},
                                     {header: dict.fromkeys(columns, tolerance)},
                                     reference_id=self.manifest["reference_id"])
-                groups.extend(fit.groups)
+                return fit.groups
             except (OSError, ValueError, TypeError):
-                continue
+                return ()
+
+        if self.remote is not None and tolerances:
+            self.mars_grid
+            self.earth_ids
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                groups = [group for fitted in pool.map(fit_group, tolerances) for group in fitted]
+        else:
+            groups = [group for fitted in map(fit_group, tolerances) for group in fitted]
         return MethodDReference(self.manifest["reference_id"], tuple(groups))
 
     @property
@@ -89,8 +98,15 @@ class TerrainBackend:
 
     def target_headers(self, latitude, longitude):
         row = self._target_row(latitude, longitude)[0]
-        return {group.name for group in self.reference.groups
-                if all(np.isfinite(self._load(f"mars_{column}")[row]) for column in group.columns)}
+        groups = self.reference.groups
+
+        def usable(group):
+            return all(np.isfinite(self._load(f"mars_{column}")[row]) for column in group.columns)
+
+        if self.remote is not None and groups:
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                return {group.name for group, available in zip(groups, pool.map(usable, groups)) if available}
+        return {group.name for group in groups if usable(group)}
 
     def _target_row(self, latitude, longitude):
         edges, counts, offsets = self.mars_grid

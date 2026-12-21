@@ -217,8 +217,9 @@ def score_candidates(region_ids, earth, mars, *, reference: MethodDReference, we
                    for column in columns]
         if any(column.shape != ids.shape for column in columns):
             raise ValueError(f"{group.name}: Earth measurements must align with region IDs.")
-        for start in range(0, len(ids), 100_000):
-            batch = slice(start, start + 100_000)
+        batch_size = max(100_000, 1_000_000 // len(columns)) if isinstance(ids, RemoteArray) else 100_000
+        for start in range(0, len(ids), batch_size):
+            batch = slice(start, start + batch_size)
             eligible_batch = complete[batch]
             if not eligible_batch.any():
                 continue
